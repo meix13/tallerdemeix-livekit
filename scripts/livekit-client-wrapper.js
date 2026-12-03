@@ -1,0 +1,368 @@
+import {
+  Room,
+  RoomEvent,
+  Track,
+  VideoPresets
+} from "../vendor/livekit-client.esm.mjs";
+
+export const MODULE_ID = "tallerdemeix-livekit";
+
+const QUALITY_PROFILES = {
+  low: {
+    resolution: VideoPresets.h360.resolution,
+    encoding: { maxBitrate: 350_000, maxFramerate: 20 }
+  },
+  medium: {
+    resolution: VideoPresets.h540.resolution,
+    encoding: { maxBitrate: 650_000, maxFramerate: 24 }
+  },
+  high: {
+    resolution: VideoPresets.h720.resolution,
+    encoding: { maxBitrate: 1_200_000, maxFramerate: 30 }
+  }
+};
+
+/**
+ * Wrapper limpio sobre LiveKit Room compatible con:
+ *  - Foundry VTT v13/v14 AVClient
+ *  - dorso-oscuro-camaras
+ *  - compartir-pantalla-livekit
+ */
+export class TallerDeMeixLiveKitClient {
+  constructor(avClient) {
+    this.avClient = avClient;
+    this.liveKitRoom = null;
+    this.liveKitParticipants = new Map(); // fvttUserId -> LiveKit Participant
+    this._mediaStreams = new Map(); // fvttUserId -> MediaStream
+    this._audioElements = new Map(); // trackSid -> HTMLAudioElement
+    this._activeSpeakerIds = new Set();
+    this._connected = false;
+  }
+
+  get _liveKitRoom() {
+    return this.liveKitRoom;
+  }
+
+  get room() {
+    return this.liveKitRoom;
+  }
+
+  getQualityProfile() {
+    let q = "medium";
+    try {
+      q = game.settings.get(MODULE_ID, "videoQuality") || "medium";
+    } catch {
+      q = "medium";
+    }
+    return QUALITY_PROFILES[q] || QUALITY_PROFILES.medium;
+  }
+
+  getParticipantFVTTUser(participant) {
+    if (!participant) return null;
+    try {
+      const meta = JSON.parse(participant.metadata || "{}");
+      if (meta.fvttUserId) {
+        const u = game.users?.get(meta.fvttUserId);
+        if (u) return u;
+      }
+    } catch {
+      // ignore
+    }
+    if (participant.identity) {
+      const byId = game.users?.get(participant.identity);
+      if (byId) return byId;
+    }
+    return game.users?.find((u) => u.name === participant.name || u.name === participant.identity) || null;
+  }
+
+  _resolveUserId(participant) {
+    const user = this.getParticipantFVTTUser(participant);
+    return user?.id || participant?.identity || null;
+  }
+
+  initializeRoom() {
+    const profile = this.getQualityProfile();
+    const room = new Room({
+      adaptiveStream: true,
+      dynacast: true,
+      videoCaptureDefaults: {
+        resolution: profile.resolution
+      },
+      publishDefaults: {
+        simulcast: true,
+        videoEncoding: profile.encoding,
+        dtx: true,
+        red: true
+      }
+    });
+
+    this.liveKitRoom = room;
+    this._bindRoomEvents(room);
+    return room;
+  }
+
+  _bindRoomEvents(room) {
+    const syncParticipants = () => {
+      this.liveKitParticipants.clear();
+      if (room.localParticipant) {
+        const lid = this._resolveUserId(room.localParticipant) || game.user?.id;
+        if (lid) this.liveKitParticipants.set(lid, room.localParticipant);
+      }
+      room.remoteParticipants.forEach((p) => {
+        const uid = this._resolveUserId(p);
+        if (uid) this.liveKitParticipants.set(uid, p);
+      });
+    };
+
+    const requestRender = () => {
+      try {
+        this.avClient?.master?.render?.();
+      } catch {
+        // ignore
+      }
+    };
+
+    room.on(RoomEvent.Connected, () => {
+      this._connected = true;
+      syncParticipants();
+      requestRender();
+    });
+
+    room.on(RoomEvent.Disconnected, () => {
+      this._connected = false;
+      this._clearAudioElements();
+      this.liveKitParticipants.clear();
+      this._mediaStreams.clear();
+      requestRender();
+    });
+
+    room.on(RoomEvent.ParticipantConnected, (participant) => {
+      const uid = this._resolveUserId(participant);
+      if (uid) this.liveKitParticipants.set(uid, participant);
+      requestRender();
+    });
+
+    room.on(RoomEvent.ParticipantDisconnected, (participant) => {
+      const uid = this._resolveUserId(participant);
+      if (uid) {
+        this.liveKitParticipants.delete(uid);
+        this._mediaStreams.delete(uid);
+      }
+      requestRender();
+    });
+
+    room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+      syncParticipants();
+      // Dejar que compartir-pantalla-livekit gestione las pistas screen_share
+      if (publication?.source === Track.Source.ScreenShare || publication?.source === Track.Source.ScreenShareAudio) {
+        return;
+      }
+      if (track.kind === Track.Kind.Audio) {
+        this._attachRemoteAudio(track, participant);
+      }
+      this._rebuildStreamForParticipant(participant);
+      requestRender();
+    });
+
+    room.on(RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
+      if (publication?.source === Track.Source.ScreenShare || publication?.source === Track.Source.ScreenShareAudio) {
+        return;
+      }
+      if (track.kind === Track.Kind.Audio) {
+        this._detachRemoteAudio(track);
+      }
+      this._rebuildStreamForParticipant(participant);
+      requestRender();
+    });
+
+    room.on(RoomEvent.TrackMuted, (_pub, participant) => {
+      this._rebuildStreamForParticipant(participant);
+      requestRender();
+    });
+
+    room.on(RoomEvent.TrackUnmuted, (_pub, participant) => {
+      this._rebuildStreamForParticipant(participant);
+      requestRender();
+    });
+
+    room.on(RoomEvent.LocalTrackPublished, (publication) => {
+      syncParticipants();
+      if (publication?.source === Track.Source.ScreenShare || publication?.source === Track.Source.ScreenShareAudio) {
+        return;
+      }
+      this._rebuildStreamForParticipant(room.localParticipant);
+      requestRender();
+    });
+
+    room.on(RoomEvent.LocalTrackUnpublished, (publication) => {
+      if (publication?.source === Track.Source.ScreenShare || publication?.source === Track.Source.ScreenShareAudio) {
+        return;
+      }
+      this._rebuildStreamForParticipant(room.localParticipant);
+      requestRender();
+    });
+
+    room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+      const nextIds = new Set();
+      for (const sp of speakers || []) {
+        const uid = this._resolveUserId(sp);
+        if (uid) nextIds.add(uid);
+      }
+      const allTouched = new Set([...this._activeSpeakerIds, ...nextIds]);
+      for (const uid of allTouched) {
+        const speaking = nextIds.has(uid);
+        if (ui.webrtc && typeof ui.webrtc.setUserIsSpeaking === "function") {
+          try {
+            ui.webrtc.setUserIsSpeaking(uid, speaking);
+          } catch {
+            // ignore
+          }
+        }
+      }
+      this._activeSpeakerIds = nextIds;
+    });
+  }
+
+  _attachRemoteAudio(track, participant) {
+    const sid = track.sid || `${participant?.identity}-${Date.now()}`;
+    this._detachRemoteAudio(track);
+    const el = track.attach();
+    el.autoplay = true;
+    el.dataset.tdmLivekitAudio = sid;
+    const sinkId = this.avClient?.settings?.client?.audioSink;
+    if (sinkId && typeof el.setSinkId === "function") {
+      el.setSinkId(sinkId).catch(() => {});
+    }
+    document.body.appendChild(el);
+    this._audioElements.set(sid, el);
+  }
+
+  _detachRemoteAudio(track) {
+    if (!track) return;
+    try {
+      const detached = track.detach();
+      for (const el of detached) el.remove();
+    } catch {
+      // ignore
+    }
+    if (track.sid && this._audioElements.has(track.sid)) {
+      this._audioElements.get(track.sid)?.remove();
+      this._audioElements.delete(track.sid);
+    }
+  }
+
+  _clearAudioElements() {
+    for (const el of this._audioElements.values()) {
+      try {
+        el.remove();
+      } catch {
+        // ignore
+      }
+    }
+    this._audioElements.clear();
+  }
+
+  getUserVideoTrack(userId) {
+    if (!userId) return null;
+    let videoTrack = null;
+    this.liveKitParticipants.get(userId)?.videoTrackPublications?.forEach((publication) => {
+      if (
+        publication.kind === "video" &&
+        publication.source !== "screen_share" &&
+        publication.track
+      ) {
+        videoTrack = publication.track;
+      }
+    });
+    return videoTrack;
+  }
+
+  getUserAudioTrack(userId) {
+    if (!userId) return null;
+    let audioTrack = null;
+    this.liveKitParticipants.get(userId)?.audioTrackPublications?.forEach((publication) => {
+      if (
+        publication.kind === "audio" &&
+        publication.source !== "screen_share_audio" &&
+        publication.track
+      ) {
+        audioTrack = publication.track;
+      }
+    });
+    return audioTrack;
+  }
+
+  _rebuildStreamForParticipant(participant) {
+    const uid = this._resolveUserId(participant);
+    if (!uid) return;
+    const tracks = [];
+    const vTrack = this.getUserVideoTrack(uid);
+    const aTrack = this.getUserAudioTrack(uid);
+    if (vTrack?.mediaStreamTrack) tracks.push(vTrack.mediaStreamTrack);
+    if (aTrack?.mediaStreamTrack) tracks.push(aTrack.mediaStreamTrack);
+    if (tracks.length > 0) {
+      this._mediaStreams.set(uid, new MediaStream(tracks));
+    } else {
+      this._mediaStreams.delete(uid);
+    }
+  }
+
+  getMediaStreamForUser(userId) {
+    const p = this.liveKitParticipants.get(userId);
+    if (p) this._rebuildStreamForParticipant(p);
+    return this._mediaStreams.get(userId) || null;
+  }
+
+  async connect(url, token) {
+    if (!this.liveKitRoom) {
+      this.initializeRoom();
+    }
+    await this.liveKitRoom.connect(url, token);
+    this._connected = true;
+    if (this.liveKitRoom.localParticipant && game.user?.id) {
+      this.liveKitParticipants.set(game.user.id, this.liveKitRoom.localParticipant);
+    }
+    this.liveKitRoom.remoteParticipants.forEach((p) => {
+      const uid = this._resolveUserId(p);
+      if (uid) this.liveKitParticipants.set(uid, p);
+    });
+  }
+
+  async disconnect() {
+    this._connected = false;
+    this._clearAudioElements();
+    if (this.liveKitRoom) {
+      try {
+        await this.liveKitRoom.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    this.liveKitParticipants.clear();
+    this._mediaStreams.clear();
+  }
+
+  async setMicrophoneEnabled(enabled, deviceId) {
+    if (!this.liveKitRoom?.localParticipant) return;
+    const opts = deviceId && deviceId !== "default" ? { deviceId } : undefined;
+    await this.liveKitRoom.localParticipant.setMicrophoneEnabled(Boolean(enabled), opts);
+  }
+
+  async setCameraEnabled(enabled, deviceId) {
+    if (!this.liveKitRoom?.localParticipant) return;
+    const profile = this.getQualityProfile();
+    const opts = {
+      resolution: profile.resolution,
+      ...(deviceId && deviceId !== "default" ? { deviceId } : {})
+    };
+    await this.liveKitRoom.localParticipant.setCameraEnabled(Boolean(enabled), opts);
+  }
+
+  isAudioEnabled() {
+    return Boolean(this.liveKitRoom?.localParticipant?.isMicrophoneEnabled);
+  }
+
+  isVideoEnabled() {
+    return Boolean(this.liveKitRoom?.localParticipant?.isCameraEnabled);
+  }
+}

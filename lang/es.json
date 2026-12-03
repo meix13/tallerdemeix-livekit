@@ -1,0 +1,15 @@
+{
+  "TDM_LIVEKIT.Settings.ApiKey.Name": "Clave de Taller de Meix (solo Máster)",
+  "TDM_LIVEKIT.Settings.ApiKey.Hint": "Obtén tu clave personal en https://tallerdemeix.com iniciando sesión con Patreon. Se guarda solo en tu navegador (los jugadores nunca la ven ni necesitan introducirla).",
+  "TDM_LIVEKIT.Settings.PortalUrl.Name": "URL del portal Taller de Meix",
+  "TDM_LIVEKIT.Settings.PortalUrl.Hint": "Por defecto https://tallerdemeix.com. No hace falta cambiarlo salvo para pruebas.",
+  "TDM_LIVEKIT.Settings.VideoQuality.Name": "Calidad de tu cámara",
+  "TDM_LIVEKIT.Settings.VideoQuality.Hint": "Ajusta la resolución y bitrate de subida de tu cámara (con simulcast activado para optimizar el rendimiento de la mesa).",
+  "TDM_LIVEKIT.Settings.VideoQuality.Low": "Baja (360p · ahorro de ancho de banda)",
+  "TDM_LIVEKIT.Settings.VideoQuality.Medium": "Media (480p · recomendada para rol)",
+  "TDM_LIVEKIT.Settings.VideoQuality.High": "Alta (720p · HD)",
+  "TDM_LIVEKIT.Notify.MissingKey": "El Taller de Meix (LiveKit): introduce tu Clave de Taller de Meix en Ajustes de Módulo para iniciar la sala de vídeo.",
+  "TDM_LIVEKIT.Notify.WaitingGM": "El Taller de Meix (LiveKit): esperando a que el Máster abra la sala de audio/vídeo...",
+  "TDM_LIVEKIT.Notify.Connected": "El Taller de Meix (LiveKit): conectado a la sala de audio/vídeo.",
+  "TDM_LIVEKIT.Notify.SessionError": "El Taller de Meix (LiveKit): no se pudo conectar con la sala."
+}

@@ -1,0 +1,15 @@
+{
+  "TDM_LIVEKIT.Settings.ApiKey.Name": "Taller de Meix Key (GM only)",
+  "TDM_LIVEKIT.Settings.ApiKey.Hint": "Get your personal key at https://tallerdemeix.com by signing in with Patreon. Stored locally in the GM's browser only (players never see or need it).",
+  "TDM_LIVEKIT.Settings.PortalUrl.Name": "Taller de Meix Portal URL",
+  "TDM_LIVEKIT.Settings.PortalUrl.Hint": "Default https://tallerdemeix.com.",
+  "TDM_LIVEKIT.Settings.VideoQuality.Name": "Camera Quality",
+  "TDM_LIVEKIT.Settings.VideoQuality.Hint": "Adjusts your camera resolution and bitrate (simulcast enabled).",
+  "TDM_LIVEKIT.Settings.VideoQuality.Low": "Low (360p · bandwidth saver)",
+  "TDM_LIVEKIT.Settings.VideoQuality.Medium": "Medium (480p · recommended)",
+  "TDM_LIVEKIT.Settings.VideoQuality.High": "High (720p · HD)",
+  "TDM_LIVEKIT.Notify.MissingKey": "Taller de Meix (LiveKit): enter your personal key in Module Settings to start the A/V room.",
+  "TDM_LIVEKIT.Notify.WaitingGM": "Taller de Meix (LiveKit): waiting for the GM to open the A/V room...",
+  "TDM_LIVEKIT.Notify.Connected": "Taller de Meix (LiveKit): connected to A/V room.",
+  "TDM_LIVEKIT.Notify.SessionError": "Taller de Meix (LiveKit): could not connect to room."
+}

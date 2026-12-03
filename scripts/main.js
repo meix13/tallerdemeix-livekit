@@ -145,7 +145,7 @@ export class TallerDeMeixAVClient extends BaseAVClient {
 
       if (!sessionData?.url || !sessionData?.token) return false;
 
-      await this._liveKitClient.connect(sessionData.url, sessionData.token);
+      await this._liveKitClient.connect(sessionData.url, sessionData.token, sessionData.roomName);
       await this.updateLocalStream();
       ui.notifications?.info(game.i18n.localize("TDM_LIVEKIT.Notify.Connected"));
       return true;
@@ -315,4 +315,66 @@ Hooks.once("init", () => {
     type: String,
     default: ""
   });
+});
+
+// Personalizar la pestaña "Server" de Audio/Video Configuration para evitar confusiones
+// y mostrar en vivo el estado de conexión con El Taller de Meix (LiveKit).
+Hooks.on("renderAVConfig", (_app, html) => {
+  const root = html instanceof HTMLElement ? html : html?.[0];
+  if (!root) return;
+
+  const serverTab =
+    root.querySelector('section[data-tab="server"]') ||
+    root.querySelector('.tab[data-tab="server"]') ||
+    root.querySelector('[data-tab="server"]:not(a):not(button)');
+
+  if (!serverTab) return;
+
+  // Ocultar los campos nativos de servidor (se conservan en el DOM por si el formulario los serializa)
+  Array.from(serverTab.children).forEach((child) => {
+    if (!child.classList.contains("tdm-livekit-server-panel")) {
+      child.style.display = "none";
+    }
+  });
+
+  serverTab.querySelector(".tdm-livekit-server-panel")?.remove();
+
+  const lkClient = game.webrtc?.client?._liveKitClient;
+  const isConnected = Boolean(lkClient?._connected);
+  const url = lkClient?.connectedUrl || "wss://livekit.tallerdemeix.com";
+  const roomName = lkClient?.connectedRoomName || lkClient?.liveKitRoom?.name || "—";
+  const count = lkClient?.liveKitParticipants?.size || 0;
+
+  const panel = document.createElement("div");
+  panel.className = "tdm-livekit-server-panel";
+  panel.style.cssText =
+    "padding:14px 16px;border-radius:8px;border:1px solid rgba(245,158,11,0.45);background:rgba(20,24,36,0.65);margin:8px 0;line-height:1.5;";
+
+  const statusBadge = isConnected
+    ? `<span style="color:#4ade80;font-weight:700;">● Conectado a LiveKit</span>`
+    : `<span style="color:#fbbf24;font-weight:700;">● Desconectado</span>`;
+
+  const hintHtml = game.user?.isGM
+    ? `<p style="margin:10px 0 0;font-size:0.88em;opacity:0.85;">
+         Gestionado automáticamente por <strong>El Taller de Meix</strong>. No necesitas rellenar ningún dato de servidor aquí;
+         solo introduce tu clave personal en <em>Ajustes de Módulo → El Taller de Meix - LiveKit A/V</em>.
+       </p>`
+    : `<p style="margin:10px 0 0;font-size:0.88em;opacity:0.85;">
+         Gestionado automáticamente por <strong>El Taller de Meix</strong>. Te conectarás automáticamente en cuanto el Máster abra la sala.
+       </p>`;
+
+  panel.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+      <strong style="font-size:1.05em;">El Taller de Meix — LiveKit A/V</strong>
+      ${statusBadge}
+    </div>
+    <div style="font-size:0.9em;opacity:0.95;">
+      <div><strong>Servidor:</strong> <code>${url}</code></div>
+      <div><strong>Sala activa:</strong> <code>${roomName}</code></div>
+      <div><strong>Participantes en LiveKit:</strong> ${count}</div>
+    </div>
+    ${hintHtml}
+  `;
+
+  serverTab.prepend(panel);
 });

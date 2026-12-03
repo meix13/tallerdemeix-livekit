@@ -37,6 +37,8 @@ export class TallerDeMeixLiveKitClient {
     this._audioElements = new Map(); // trackSid -> HTMLAudioElement
     this._activeSpeakerIds = new Set();
     this._connected = false;
+    this.connectedUrl = "";
+    this.connectedRoomName = "";
   }
 
   get _liveKitRoom() {
@@ -313,12 +315,14 @@ export class TallerDeMeixLiveKitClient {
     return this._mediaStreams.get(userId) || null;
   }
 
-  async connect(url, token) {
+  async connect(url, token, roomName = "") {
     if (!this.liveKitRoom) {
       this.initializeRoom();
     }
     await this.liveKitRoom.connect(url, token);
     this._connected = true;
+    this.connectedUrl = url;
+    this.connectedRoomName = roomName || this.liveKitRoom.name || "";
     if (this.liveKitRoom.localParticipant && game.user?.id) {
       this.liveKitParticipants.set(game.user.id, this.liveKitRoom.localParticipant);
     }

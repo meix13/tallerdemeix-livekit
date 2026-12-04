@@ -223,7 +223,7 @@ export class TallerDeMeixAVClient extends BaseAVClient {
 
   async updateLocalStream() {
     const mode = this.settings?.world?.mode ?? 0;
-    const wantAudio = mode !== 0 && !this.settings?.client?.muted;
+    const wantAudio = (mode === 1 || mode === 3) && !this.settings?.client?.muted;
     const wantVideo = mode === 2 || mode === 3;
     try {
       await this.toggleAudio(wantAudio);
@@ -242,19 +242,36 @@ export class TallerDeMeixAVClient extends BaseAVClient {
   }
 
   async setUserVideo(userId, videoElement) {
-    if (!videoElement) return;
+    const el = videoElement instanceof HTMLElement ? videoElement : videoElement?.[0];
+    if (!el) return;
     const track = this._liveKitClient.getUserVideoTrack(userId);
     if (track) {
-      track.attach(videoElement);
-      videoElement.muted = true;
-      videoElement.playsInline = true;
+      track.attach(el);
+      el.muted = true;
+      el.playsInline = true;
       try {
-        await videoElement.play();
+        await el.play();
       } catch {
         // autoplay policy
       }
     } else {
-      videoElement.srcObject = null;
+      el.srcObject = null;
+    }
+  }
+
+  onSettingsChanged(changed) {
+    try {
+      super.onSettingsChanged?.(changed);
+    } catch {
+      // ignore
+    }
+    const sinkId = this.settings?.client?.audioSink;
+    if (sinkId && this._liveKitClient?._audioElements) {
+      for (const el of this._liveKitClient._audioElements.values()) {
+        if (typeof el.setSinkId === "function") {
+          el.setSinkId(sinkId).catch(() => {});
+        }
+      }
     }
   }
 

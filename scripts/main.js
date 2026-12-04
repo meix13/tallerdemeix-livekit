@@ -368,8 +368,114 @@ Hooks.once("init", () => {
     default: ""
   });
 
+  const BaseMenuApp = foundry?.applications?.api?.ApplicationV2 ?? globalThis.FormApplication;
+  if (BaseMenuApp) {
+    class TdmLiveKitSslGuideMenu extends BaseMenuApp {
+      render() {
+        openSslGuideModal();
+        return this;
+      }
+    }
+    game.settings.registerMenu(MODULE_ID, "sslGuide", {
+      name: "TDM_LIVEKIT.Settings.SslGuide.Name",
+      label: "TDM_LIVEKIT.Settings.SslGuide.Label",
+      hint: "TDM_LIVEKIT.Settings.SslGuide.Hint",
+      icon: "fas fa-lock",
+      type: TdmLiveKitSslGuideMenu,
+      restricted: false
+    });
+  }
+
   loadLangOverride(game.settings.get(MODULE_ID, "language"));
 });
+
+Hooks.once("ready", () => {
+  if (!window.isSecureContext) {
+    ui.notifications?.warn(t("TDM_LIVEKIT.Ssl.WarnNotify"), { permanent: true });
+  }
+});
+
+function openSslGuideModal() {
+  document.getElementById("tdm-lk-ssl-modal")?.remove();
+  const overlay = document.createElement("div");
+  overlay.id = "tdm-lk-ssl-modal";
+  overlay.style.cssText =
+    "position:fixed;inset:0;z-index:100000;background:rgba(6,8,13,0.78);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:18px;";
+
+  const cmd1 = "winget install --id Cloudflare.cloudflared -e";
+  const cmd2 = "cloudflared tunnel --url http://localhost:30000";
+
+  overlay.innerHTML = `
+    <div style="width:min(680px,96vw);max-height:90vh;overflow:auto;border-radius:12px;border:1px solid rgba(56,189,248,0.5);border-top:3px solid #38bdf8;background:linear-gradient(180deg,#161b26 0%,#0e121a 100%);color:#efe6d8;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,0.65);font-family:var(--font-primary,sans-serif);line-height:1.55;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid rgba(148,163,184,0.2);">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <img src="modules/tallerdemeix-livekit/assets/tdm-logo.svg" alt="El Taller de Meix" style="width:28px;height:28px;object-fit:contain;" />
+          <h2 style="margin:0;font-size:1.18rem;color:#e0f2fe;border:none;">${t("TDM_LIVEKIT.Ssl.ModalTitle")}</h2>
+        </div>
+        <button type="button" data-close style="background:rgba(148,163,184,0.16);color:#e2e8f0;border:1px solid rgba(148,163,184,0.3);border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:700;">✕</button>
+      </div>
+      <p style="margin:0 0 14px;font-size:0.92rem;color:#cbd5e1;">${t("TDM_LIVEKIT.Ssl.ModalIntro")}</p>
+
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div style="padding:12px 14px;border-radius:9px;background:rgba(0,0,0,0.32);border:1px solid rgba(148,163,184,0.2);">
+          <div style="font-weight:700;color:#7dd3fc;margin-bottom:4px;">${t("TDM_LIVEKIT.Ssl.Step1Title")}</div>
+          <p style="margin:0 0 8px;font-size:0.88rem;color:#cbd5e1;">${t("TDM_LIVEKIT.Ssl.Step1Desc")}</p>
+          <div style="display:flex;align-items:center;gap:8px;background:rgba(0,0,0,0.5);padding:8px 10px;border-radius:6px;border:1px solid rgba(148,163,184,0.2);">
+            <code style="flex:1;font-size:0.82rem;color:#f8fafc;word-break:break-all;">${cmd1}</code>
+            <button type="button" data-copy="${cmd1}" style="background:#0284c7;color:#fff;border:none;border-radius:5px;padding:4px 10px;cursor:pointer;font-size:0.78rem;font-weight:700;">${t("TDM_LIVEKIT.Ssl.CopyBtn")}</button>
+          </div>
+          <p style="margin:6px 0 0;font-size:0.8rem;color:#94a3b8;">${t("TDM_LIVEKIT.Ssl.Step1Alt")}</p>
+        </div>
+
+        <div style="padding:12px 14px;border-radius:9px;background:rgba(0,0,0,0.32);border:1px solid rgba(148,163,184,0.2);">
+          <div style="font-weight:700;color:#7dd3fc;margin-bottom:4px;">${t("TDM_LIVEKIT.Ssl.Step2Title")}</div>
+          <p style="margin:0 0 8px;font-size:0.88rem;color:#cbd5e1;">${t("TDM_LIVEKIT.Ssl.Step2Desc")}</p>
+          <div style="display:flex;align-items:center;gap:8px;background:rgba(0,0,0,0.5);padding:8px 10px;border-radius:6px;border:1px solid rgba(148,163,184,0.2);">
+            <code style="flex:1;font-size:0.82rem;color:#f8fafc;word-break:break-all;">${cmd2}</code>
+            <button type="button" data-copy="${cmd2}" style="background:#0284c7;color:#fff;border:none;border-radius:5px;padding:4px 10px;cursor:pointer;font-size:0.78rem;font-weight:700;">${t("TDM_LIVEKIT.Ssl.CopyBtn")}</button>
+          </div>
+          <p style="margin:6px 0 0;font-size:0.8rem;color:#94a3b8;">${t("TDM_LIVEKIT.Ssl.Step2Note")}</p>
+        </div>
+
+        <div style="padding:12px 14px;border-radius:9px;background:rgba(0,0,0,0.32);border:1px solid rgba(148,163,184,0.2);">
+          <div style="font-weight:700;color:#7dd3fc;margin-bottom:4px;">${t("TDM_LIVEKIT.Ssl.Step3Title")}</div>
+          <p style="margin:0;font-size:0.88rem;color:#cbd5e1;">${t("TDM_LIVEKIT.Ssl.Step3Desc")}</p>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;margin-top:16px;">
+        <button type="button" data-close style="background:#d98a47;color:#14100d;border:none;border-radius:7px;padding:7px 18px;cursor:pointer;font-weight:700;">${t("TDM_LIVEKIT.Ssl.CloseBtn")}</button>
+      </div>
+    </div>
+  `;
+
+  const close = () => {
+    overlay.remove();
+    window.removeEventListener("keydown", onKey);
+  };
+  const onKey = (ev) => {
+    if (ev.key === "Escape") close();
+  };
+  window.addEventListener("keydown", onKey);
+  overlay.addEventListener("click", (ev) => {
+    if (ev.target === overlay || ev.target.closest("[data-close]")) close();
+  });
+  overlay.querySelectorAll("[data-copy]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const txt = btn.getAttribute("data-copy") || "";
+      try {
+        await navigator.clipboard.writeText(txt);
+        const prev = btn.textContent;
+        btn.textContent = t("TDM_LIVEKIT.Ssl.CopiedBtn");
+        setTimeout(() => (btn.textContent = prev), 1400);
+      } catch {
+        prompt("Copy:", txt);
+      }
+    });
+  });
+
+  document.body.appendChild(overlay);
+}
 
 // Personalizar la pestaña "Server" de Audio/Video Configuration para evitar confusiones
 // y mostrar en vivo el estado de conexión con El Taller de Meix (LiveKit).
@@ -412,6 +518,23 @@ Hooks.on("renderAVConfig", (_app, html) => {
     ? `<p style="margin:10px 0 0;font-size:0.86em;color:#a69b90;">${t("TDM_LIVEKIT.ServerPanel.HintGM")}</p>`
     : `<p style="margin:10px 0 0;font-size:0.86em;color:#a69b90;">${t("TDM_LIVEKIT.ServerPanel.HintPlayer")}</p>`;
 
+  const isHttps = window.location.protocol === "https:";
+  const isSecure = Boolean(window.isSecureContext);
+  let sslAlertHtml = "";
+  if (!isSecure) {
+    sslAlertHtml = `
+      <div style="margin-top:12px;padding:10px 12px;border-radius:7px;border:1px solid rgba(248,113,113,0.55);background:rgba(127,29,29,0.28);color:#fecaca;font-size:0.86em;">
+        <div style="font-weight:700;margin-bottom:4px;">${t("TDM_LIVEKIT.Ssl.BannerNoSslTitle")}</div>
+        <div>${t("TDM_LIVEKIT.Ssl.BannerNoSslText")}</div>
+      </div>`;
+  } else if (!isHttps && game.user?.isGM) {
+    sslAlertHtml = `
+      <div style="margin-top:12px;padding:10px 12px;border-radius:7px;border:1px solid rgba(56,189,248,0.45);background:rgba(14,116,144,0.22);color:#bae6fd;font-size:0.86em;">
+        <div style="font-weight:700;margin-bottom:4px;">${t("TDM_LIVEKIT.Ssl.BannerLocalTitle")}</div>
+        <div>${t("TDM_LIVEKIT.Ssl.BannerLocalText")}</div>
+      </div>`;
+  }
+
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;padding-bottom:9px;border-bottom:1px solid rgba(217,138,71,0.28);">
       <div style="display:flex;align-items:center;gap:9px;">
@@ -429,7 +552,16 @@ Hooks.on("renderAVConfig", (_app, html) => {
       <div><strong style="color:#a69b90;">${t("TDM_LIVEKIT.ServerPanel.Participants")}</strong> ${count}</div>
     </div>
     ${hintHtml}
+    ${sslAlertHtml}
+    <div style="margin-top:11px;">
+      <button type="button" class="tdm-lk-open-ssl-guide" style="background:rgba(56,189,248,0.16);color:#7dd3fc;border:1px solid rgba(56,189,248,0.48);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:0.84em;font-weight:600;">${t("TDM_LIVEKIT.Ssl.OpenGuideBtn")}</button>
+    </div>
   `;
+
+  panel.querySelector(".tdm-lk-open-ssl-guide")?.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    openSslGuideModal();
+  });
 
   serverTab.prepend(panel);
 });

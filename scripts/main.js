@@ -1,6 +1,26 @@
 import { MODULE_ID, TallerDeMeixLiveKitClient } from "./livekit-client-wrapper.js";
 
 const SOCKET_NAME = `module.${MODULE_ID}`;
+let _langOverrideDict = null;
+
+async function loadLangOverride(lang) {
+  if (lang !== "en" && lang !== "es") {
+    _langOverrideDict = null;
+    return;
+  }
+  try {
+    const res = await fetch(`modules/${MODULE_ID}/lang/${lang}.json`);
+    if (res.ok) _langOverrideDict = await res.json();
+  } catch {
+    _langOverrideDict = null;
+  }
+}
+
+function t(key) {
+  const ov = _langOverrideDict?.[key];
+  if (typeof ov === "string") return ov;
+  return globalThis.game?.i18n?.localize(key) || key;
+}
 
 function getPortalUrl() {
   try {
@@ -38,7 +58,7 @@ async function setStoredJoinCode(code) {
 async function requestGMSession() {
   const apiKey = getApiKey();
   if (!apiKey) {
-    ui.notifications?.warn(game.i18n.localize("TDM_LIVEKIT.Notify.MissingKey"));
+    ui.notifications?.warn(t("TDM_LIVEKIT.Notify.MissingKey"));
     return null;
   }
   const url = `${getPortalUrl()}/api/livekit/session`;
@@ -56,7 +76,7 @@ async function requestGMSession() {
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.ok) {
     const msg = data.error || `HTTP ${res.status}`;
-    ui.notifications?.error(`${game.i18n.localize("TDM_LIVEKIT.Notify.SessionError")} (${msg})`);
+    ui.notifications?.error(`${t("TDM_LIVEKIT.Notify.SessionError")} (${msg})`);
     return null;
   }
   await setStoredJoinCode(data.joinCode);
@@ -137,7 +157,7 @@ export class TallerDeMeixAVClient extends BaseAVClient {
           sessionData = await requestPlayerJoin(code);
         }
         if (!sessionData) {
-          ui.notifications?.info(game.i18n.localize("TDM_LIVEKIT.Notify.WaitingGM"));
+          ui.notifications?.info(t("TDM_LIVEKIT.Notify.WaitingGM"));
           game.socket?.emit(SOCKET_NAME, { action: "requestJoinCode" });
           return false;
         }
@@ -147,11 +167,11 @@ export class TallerDeMeixAVClient extends BaseAVClient {
 
       await this._liveKitClient.connect(sessionData.url, sessionData.token, sessionData.roomName);
       await this.updateLocalStream();
-      ui.notifications?.info(game.i18n.localize("TDM_LIVEKIT.Notify.Connected"));
+      ui.notifications?.info(t("TDM_LIVEKIT.Notify.Connected"));
       return true;
     } catch (err) {
       console.error(`${MODULE_ID} | Error conectando a LiveKit:`, err);
-      ui.notifications?.error(`${game.i18n.localize("TDM_LIVEKIT.Notify.SessionError")} (${err.message})`);
+      ui.notifications?.error(`${t("TDM_LIVEKIT.Notify.SessionError")} (${err.message})`);
       return false;
     } finally {
       this._connecting = false;
@@ -272,6 +292,21 @@ Hooks.once("init", () => {
     CONFIG.WebRTC.clientClass = TallerDeMeixAVClient;
   }
 
+  game.settings.register(MODULE_ID, "language", {
+    name: "TDM_LIVEKIT.Settings.Language.Name",
+    hint: "TDM_LIVEKIT.Settings.Language.Hint",
+    scope: "client",
+    config: true,
+    type: String,
+    choices: {
+      auto: "TDM_LIVEKIT.Settings.Language.Auto",
+      en: "English",
+      es: "Español"
+    },
+    default: "auto",
+    onChange: (val) => loadLangOverride(val)
+  });
+
   game.settings.register(MODULE_ID, "apiKey", {
     name: "TDM_LIVEKIT.Settings.ApiKey.Name",
     hint: "TDM_LIVEKIT.Settings.ApiKey.Hint",
@@ -315,6 +350,8 @@ Hooks.once("init", () => {
     type: String,
     default: ""
   });
+
+  loadLangOverride(game.settings.get(MODULE_ID, "language"));
 });
 
 // Personalizar la pestaña "Server" de Audio/Video Configuration para evitar confusiones
@@ -348,30 +385,31 @@ Hooks.on("renderAVConfig", (_app, html) => {
   const panel = document.createElement("div");
   panel.className = "tdm-livekit-server-panel";
   panel.style.cssText =
-    "padding:14px 16px;border-radius:8px;border:1px solid rgba(245,158,11,0.45);background:rgba(20,24,36,0.65);margin:8px 0;line-height:1.5;";
+    "padding:14px 16px;border-radius:9px;border:1px solid rgba(217,138,71,0.55);border-left:3px solid #d98a47;background:linear-gradient(180deg, rgba(28,22,37,0.94) 0%, rgba(16,13,22,0.96) 100%);color:#efe6d8;margin:8px 0;line-height:1.5;box-shadow:0 4px 16px rgba(0,0,0,0.45);";
 
   const statusBadge = isConnected
-    ? `<span style="color:#4ade80;font-weight:700;">● Conectado a LiveKit</span>`
-    : `<span style="color:#fbbf24;font-weight:700;">● Desconectado</span>`;
+    ? `<span style="color:#86efac;background:rgba(34,197,94,0.15);border:1px solid rgba(74,222,128,0.45);padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;">${t("TDM_LIVEKIT.ServerPanel.Connected")}</span>`
+    : `<span style="color:#f3c083;background:rgba(217,138,71,0.16);border:1px solid rgba(217,138,71,0.55);padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;">${t("TDM_LIVEKIT.ServerPanel.Disconnected")}</span>`;
 
   const hintHtml = game.user?.isGM
-    ? `<p style="margin:10px 0 0;font-size:0.88em;opacity:0.85;">
-         Gestionado automáticamente por <strong>El Taller de Meix</strong>. No necesitas rellenar ningún dato de servidor aquí;
-         solo introduce tu clave personal en <em>Ajustes de Módulo → El Taller de Meix - LiveKit A/V</em>.
-       </p>`
-    : `<p style="margin:10px 0 0;font-size:0.88em;opacity:0.85;">
-         Gestionado automáticamente por <strong>El Taller de Meix</strong>. Te conectarás automáticamente en cuanto el Máster abra la sala.
-       </p>`;
+    ? `<p style="margin:10px 0 0;font-size:0.86em;color:#a69b90;">${t("TDM_LIVEKIT.ServerPanel.HintGM")}</p>`
+    : `<p style="margin:10px 0 0;font-size:0.86em;color:#a69b90;">${t("TDM_LIVEKIT.ServerPanel.HintPlayer")}</p>`;
 
   panel.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-      <strong style="font-size:1.05em;">El Taller de Meix — LiveKit A/V</strong>
-      ${statusBadge}
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;padding-bottom:9px;border-bottom:1px solid rgba(217,138,71,0.28);">
+      <div style="display:flex;align-items:center;gap:9px;">
+        <img src="modules/tallerdemeix-livekit/assets/tdm-logo.svg" alt="El Taller de Meix" style="width:26px;height:26px;object-fit:contain;filter:drop-shadow(0 1px 4px rgba(0,0,0,0.65));" />
+        <strong style="font-size:1.02em;color:#f0ab67;">${t("TDM_LIVEKIT.ServerPanel.Title")}</strong>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span style="font-size:9.5px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#f0ab67;background:rgba(217,138,71,0.14);border:1px solid rgba(217,138,71,0.55);padding:2px 7px;border-radius:999px;">El Taller de Meix</span>
+        ${statusBadge}
+      </div>
     </div>
-    <div style="font-size:0.9em;opacity:0.95;">
-      <div><strong>Servidor:</strong> <code>${url}</code></div>
-      <div><strong>Sala activa:</strong> <code>${roomName}</code></div>
-      <div><strong>Participantes en LiveKit:</strong> ${count}</div>
+    <div style="font-size:0.9em;color:#efe6d8;display:flex;flex-direction:column;gap:4px;">
+      <div><strong style="color:#a69b90;">${t("TDM_LIVEKIT.ServerPanel.Server")}</strong> <code>${url}</code></div>
+      <div><strong style="color:#a69b90;">${t("TDM_LIVEKIT.ServerPanel.Room")}</strong> <code>${roomName}</code></div>
+      <div><strong style="color:#a69b90;">${t("TDM_LIVEKIT.ServerPanel.Participants")}</strong> ${count}</div>
     </div>
     ${hintHtml}
   `;

@@ -1,4 +1,7 @@
 {
+  "TDM_LIVEKIT.Settings.Language.Name": "Idioma del módulo",
+  "TDM_LIVEKIT.Settings.Language.Hint": "Automático sigue el idioma de Foundry VTT (español si Foundry está en español; inglés por defecto en cualquier otro caso).",
+  "TDM_LIVEKIT.Settings.Language.Auto": "Automático (idioma de Foundry)",
   "TDM_LIVEKIT.Settings.ApiKey.Name": "Clave de Taller de Meix (solo Máster)",
   "TDM_LIVEKIT.Settings.ApiKey.Hint": "Obtén tu clave personal en https://tallerdemeix.com iniciando sesión con Patreon. Se guarda solo en tu navegador (los jugadores nunca la ven ni necesitan introducirla).",
   "TDM_LIVEKIT.Settings.PortalUrl.Name": "URL del portal Taller de Meix",
@@ -11,5 +14,13 @@
   "TDM_LIVEKIT.Notify.MissingKey": "El Taller de Meix (LiveKit): introduce tu Clave de Taller de Meix en Ajustes de Módulo para iniciar la sala de vídeo.",
   "TDM_LIVEKIT.Notify.WaitingGM": "El Taller de Meix (LiveKit): esperando a que el Máster abra la sala de audio/vídeo...",
   "TDM_LIVEKIT.Notify.Connected": "El Taller de Meix (LiveKit): conectado a la sala de audio/vídeo.",
-  "TDM_LIVEKIT.Notify.SessionError": "El Taller de Meix (LiveKit): no se pudo conectar con la sala."
+  "TDM_LIVEKIT.Notify.SessionError": "El Taller de Meix (LiveKit): no se pudo conectar con la sala.",
+  "TDM_LIVEKIT.ServerPanel.Title": "LiveKit A/V — Servidor Gestionado",
+  "TDM_LIVEKIT.ServerPanel.Connected": "● Conectado a LiveKit",
+  "TDM_LIVEKIT.ServerPanel.Disconnected": "● Desconectado",
+  "TDM_LIVEKIT.ServerPanel.Server": "Servidor:",
+  "TDM_LIVEKIT.ServerPanel.Room": "Sala activa:",
+  "TDM_LIVEKIT.ServerPanel.Participants": "Participantes en LiveKit:",
+  "TDM_LIVEKIT.ServerPanel.HintGM": "Gestionado automáticamente por <strong style=\"color:#efe6d8;\">El Taller de Meix</strong>. No necesitas rellenar ningún dato de servidor aquí; solo introduce tu clave personal en <em>Ajustes de Módulo → El Taller de Meix - LiveKit A/V</em>.",
+  "TDM_LIVEKIT.ServerPanel.HintPlayer": "Gestionado automáticamente por <strong style=\"color:#efe6d8;\">El Taller de Meix</strong>. Te conectarás automáticamente en cuanto el Máster abra la sala."
 }

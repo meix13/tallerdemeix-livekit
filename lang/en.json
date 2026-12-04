@@ -1,4 +1,7 @@
 {
+  "TDM_LIVEKIT.Settings.Language.Name": "Module language",
+  "TDM_LIVEKIT.Settings.Language.Hint": "Auto follows Foundry VTT language (Spanish if Foundry is in Spanish, English by default otherwise).",
+  "TDM_LIVEKIT.Settings.Language.Auto": "Auto (Foundry language)",
   "TDM_LIVEKIT.Settings.ApiKey.Name": "Taller de Meix Key (GM only)",
   "TDM_LIVEKIT.Settings.ApiKey.Hint": "Get your personal key at https://tallerdemeix.com by signing in with Patreon. Stored locally in the GM's browser only (players never see or need it).",
   "TDM_LIVEKIT.Settings.PortalUrl.Name": "Taller de Meix Portal URL",
@@ -8,8 +11,16 @@
   "TDM_LIVEKIT.Settings.VideoQuality.Low": "Low (360p · bandwidth saver)",
   "TDM_LIVEKIT.Settings.VideoQuality.Medium": "Medium (480p · recommended)",
   "TDM_LIVEKIT.Settings.VideoQuality.High": "High (720p · HD)",
-  "TDM_LIVEKIT.Notify.MissingKey": "Taller de Meix (LiveKit): enter your personal key in Module Settings to start the A/V room.",
-  "TDM_LIVEKIT.Notify.WaitingGM": "Taller de Meix (LiveKit): waiting for the GM to open the A/V room...",
-  "TDM_LIVEKIT.Notify.Connected": "Taller de Meix (LiveKit): connected to A/V room.",
-  "TDM_LIVEKIT.Notify.SessionError": "Taller de Meix (LiveKit): could not connect to room."
+  "TDM_LIVEKIT.Notify.MissingKey": "El Taller de Meix (LiveKit): enter your personal key in Module Settings to start the A/V room.",
+  "TDM_LIVEKIT.Notify.WaitingGM": "El Taller de Meix (LiveKit): waiting for the GM to open the A/V room...",
+  "TDM_LIVEKIT.Notify.Connected": "El Taller de Meix (LiveKit): connected to A/V room.",
+  "TDM_LIVEKIT.Notify.SessionError": "El Taller de Meix (LiveKit): could not connect to room.",
+  "TDM_LIVEKIT.ServerPanel.Title": "LiveKit A/V — Managed Server",
+  "TDM_LIVEKIT.ServerPanel.Connected": "● Connected to LiveKit",
+  "TDM_LIVEKIT.ServerPanel.Disconnected": "● Disconnected",
+  "TDM_LIVEKIT.ServerPanel.Server": "Server:",
+  "TDM_LIVEKIT.ServerPanel.Room": "Active room:",
+  "TDM_LIVEKIT.ServerPanel.Participants": "LiveKit participants:",
+  "TDM_LIVEKIT.ServerPanel.HintGM": "Managed automatically by <strong style=\"color:#efe6d8;\">El Taller de Meix</strong>. You don't need to fill any server fields here; just paste your personal key under <em>Module Settings → El Taller de Meix - LiveKit A/V</em>.",
+  "TDM_LIVEKIT.ServerPanel.HintPlayer": "Managed automatically by <strong style=\"color:#efe6d8;\">El Taller de Meix</strong>. You will connect automatically as soon as the GM opens the room."
 }

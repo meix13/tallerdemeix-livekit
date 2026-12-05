@@ -2,6 +2,7 @@ import { MODULE_ID, TallerDeMeixLiveKitClient } from "./livekit-client-wrapper.j
 
 const SOCKET_NAME = `module.${MODULE_ID}`;
 let _langOverrideDict = null;
+let _pendingJoinCode = null;
 
 async function loadLangOverride(lang) {
   if (lang !== "en" && lang !== "es") {
@@ -39,6 +40,7 @@ function getApiKey() {
 }
 
 function getStoredJoinCode() {
+  if (_pendingJoinCode) return _pendingJoinCode.trim();
   try {
     return (game.settings.get(MODULE_ID, "activeJoinCode") || "").trim();
   } catch {
@@ -48,8 +50,14 @@ function getStoredJoinCode() {
 
 async function setStoredJoinCode(code) {
   if (!game.user?.isGM) return;
+  const clean = String(code || "");
+  if (!game.ready) {
+    _pendingJoinCode = clean;
+    return;
+  }
+  _pendingJoinCode = null;
   try {
-    await game.settings.set(MODULE_ID, "activeJoinCode", String(code || ""));
+    await game.settings.set(MODULE_ID, "activeJoinCode", clean);
   } catch (err) {
     console.warn(`${MODULE_ID} | No se pudo guardar activeJoinCode:`, err);
   }
@@ -430,7 +438,10 @@ Hooks.once("init", () => {
   loadLangOverride(game.settings.get(MODULE_ID, "language"));
 });
 
-Hooks.once("ready", () => {
+Hooks.once("ready", async () => {
+  if (_pendingJoinCode && game.user?.isGM) {
+    await setStoredJoinCode(_pendingJoinCode);
+  }
   if (!window.isSecureContext) {
     ui.notifications?.warn(t("TDM_LIVEKIT.Ssl.WarnNotify"), { permanent: true });
   }

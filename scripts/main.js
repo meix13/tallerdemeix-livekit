@@ -196,46 +196,55 @@ export class TallerDeMeixAVClient extends BaseAVClient {
   }
 
   isAudioEnabled() {
-    return this._liveKitClient.isAudioEnabled();
+    const mode = this.settings?.world?.mode ?? 0;
+    const worldAllowsAudio = mode === 1 || mode === 3;
+    return Boolean(this._liveKitClient?._connected && worldAllowsAudio);
   }
 
   isVideoEnabled() {
-    return this._liveKitClient.isVideoEnabled();
+    const mode = this.settings?.world?.mode ?? 0;
+    const worldAllowsVideo = mode === 2 || mode === 3;
+    return Boolean(this._liveKitClient?._connected && worldAllowsVideo);
   }
 
   async toggleAudio(enable) {
+    const target = enable === undefined ? !this._liveKitClient.isAudioEnabled() : Boolean(enable);
     const deviceId = this.settings?.client?.audioSrc;
-    await this._liveKitClient.setMicrophoneEnabled(enable, deviceId);
+    await this._liveKitClient.setMicrophoneEnabled(target, deviceId);
+  }
+
+  async toggleBroadcast(broadcast) {
+    await this.toggleAudio(Boolean(broadcast));
   }
 
   async toggleBroadcastAudio(broadcast) {
-    await this.toggleAudio(broadcast);
+    await this.toggleAudio(Boolean(broadcast));
   }
 
   async toggleVideo(enable) {
+    const target = enable === undefined ? !this._liveKitClient.isVideoEnabled() : Boolean(enable);
     const deviceId = this.settings?.client?.videoSrc;
-    await this._liveKitClient.setCameraEnabled(enable, deviceId);
+    await this._liveKitClient.setCameraEnabled(target, deviceId);
   }
 
   async toggleBroadcastVideo(broadcast) {
-    await this.toggleVideo(broadcast);
+    await this.toggleVideo(Boolean(broadcast));
   }
 
   async updateLocalStream() {
     const mode = this.settings?.world?.mode ?? 0;
-    const wantAudio = (mode === 1 || mode === 3) && !this.settings?.client?.muted;
-    const wantVideo = mode === 2 || mode === 3;
+    const selfUser = this.settings?.client?.users?.[game.user?.id] || {};
+    const isMuted = Boolean(selfUser.muted ?? this.settings?.client?.muted);
+    const isHidden = Boolean(selfUser.hidden ?? this.settings?.client?.hidden);
+    const wantAudio = (mode === 1 || mode === 3) && !isMuted;
+    const wantVideo = (mode === 2 || mode === 3) && !isHidden;
     try {
       await this.toggleAudio(wantAudio);
     } catch (err) {
       console.warn(`${MODULE_ID} | No se pudo activar micrófono:`, err?.message || err);
     }
     try {
-      if (wantVideo && !this.settings?.client?.hidden) {
-        await this.toggleVideo(true);
-      } else {
-        await this.toggleVideo(false);
-      }
+      await this.toggleVideo(wantVideo);
     } catch (err) {
       console.warn(`${MODULE_ID} | No se pudo activar cámara:`, err?.message || err);
     }
@@ -259,12 +268,44 @@ export class TallerDeMeixAVClient extends BaseAVClient {
     }
   }
 
-  onSettingsChanged(changed) {
+  async onSettingsChanged(changed) {
     try {
       super.onSettingsChanged?.(changed);
     } catch {
       // ignore
     }
+    const keys = new Set(Object.keys(foundry.utils.flattenObject(changed || {})));
+    const uid = game.user?.id;
+
+    // Cambio de dispositivo de cámara o micrófono
+    if (keys.has("client.videoSrc") || keys.has("client.audioSrc")) {
+      await this.updateLocalStream();
+    }
+
+    // Cambio de mute propio o modo de voz
+    if (uid && (keys.has(`client.users.${uid}.muted`) || keys.has("client.voice.mode"))) {
+      const mode = this.settings?.world?.mode ?? 0;
+      const selfUser = this.settings?.client?.users?.[uid] || {};
+      const wantAudio = (mode === 1 || mode === 3) && !selfUser.muted;
+      try {
+        await this.toggleAudio(wantAudio);
+      } catch (err) {
+        console.warn(`${MODULE_ID} | Error cambiando estado de micrófono:`, err?.message || err);
+      }
+    }
+
+    // Cambio de ocultar/mostrar cámara propia
+    if (uid && keys.has(`client.users.${uid}.hidden`)) {
+      const mode = this.settings?.world?.mode ?? 0;
+      const selfUser = this.settings?.client?.users?.[uid] || {};
+      const wantVideo = (mode === 2 || mode === 3) && !selfUser.hidden;
+      try {
+        await this.toggleVideo(wantVideo);
+      } catch (err) {
+        console.warn(`${MODULE_ID} | Error cambiando estado de cámara:`, err?.message || err);
+      }
+    }
+
     const sinkId = this.settings?.client?.audioSink;
     if (sinkId && this._liveKitClient?._audioElements) {
       for (const el of this._liveKitClient._audioElements.values()) {

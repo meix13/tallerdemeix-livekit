@@ -271,7 +271,8 @@ export class TallerDeMeixLiveKitClient {
       if (
         publication.kind === "video" &&
         publication.source !== "screen_share" &&
-        publication.track
+        publication.track &&
+        !publication.isMuted
       ) {
         videoTrack = publication.track;
       }

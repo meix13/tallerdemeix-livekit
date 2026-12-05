@@ -445,6 +445,10 @@ Hooks.once("ready", async () => {
   if (!window.isSecureContext) {
     ui.notifications?.warn(t("TDM_LIVEKIT.Ssl.WarnNotify"), { permanent: true });
   }
+  if (game.user?.isGM && !game.scenes?.active && !canvas?.scene && !window.__tdmNoSceneWarned) {
+    window.__tdmNoSceneWarned = true;
+    ui.notifications?.info(t("TDM_LIVEKIT.Notify.NoActiveScene"), { permanent: true });
+  }
 });
 
 function openSslGuideModal() {

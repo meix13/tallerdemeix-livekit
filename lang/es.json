@@ -15,6 +15,7 @@
   "TDM_LIVEKIT.Notify.WaitingGM": "El Taller de Meix (LiveKit): esperando a que el Máster abra la sala de audio/vídeo...",
   "TDM_LIVEKIT.Notify.Connected": "El Taller de Meix (LiveKit): conectado a la sala de audio/vídeo.",
   "TDM_LIVEKIT.Notify.SessionError": "El Taller de Meix (LiveKit): no se pudo conectar con la sala.",
+  "TDM_LIVEKIT.Notify.NoActiveScene": "El Taller de Meix: este mundo no tiene ninguna escena activa. Crea y activa una escena en la pestaña Escenas para que Foundry habilite la barra de herramientas izquierda y los módulos.",
   "TDM_LIVEKIT.ServerPanel.Title": "LiveKit A/V — Servidor Gestionado",
   "TDM_LIVEKIT.ServerPanel.Connected": "● Conectado a LiveKit",
   "TDM_LIVEKIT.ServerPanel.Disconnected": "● Desconectado",

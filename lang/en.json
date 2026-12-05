@@ -15,6 +15,7 @@
   "TDM_LIVEKIT.Notify.WaitingGM": "El Taller de Meix (LiveKit): waiting for the GM to open the A/V room...",
   "TDM_LIVEKIT.Notify.Connected": "El Taller de Meix (LiveKit): connected to A/V room.",
   "TDM_LIVEKIT.Notify.SessionError": "El Taller de Meix (LiveKit): could not connect to room.",
+  "TDM_LIVEKIT.Notify.NoActiveScene": "El Taller de Meix: this world has no active scene yet. Create and activate a scene in the Scenes tab so Foundry enables the left toolbar and module controls.",
   "TDM_LIVEKIT.ServerPanel.Title": "LiveKit A/V — Managed Server",
   "TDM_LIVEKIT.ServerPanel.Connected": "● Connected to LiveKit",
   "TDM_LIVEKIT.ServerPanel.Disconnected": "● Disconnected",

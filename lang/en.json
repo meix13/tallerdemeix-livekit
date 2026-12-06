@@ -59,7 +59,7 @@
   "TDM_LIVEKIT.Ssl.Step2Desc": "With your Foundry world running (default port 30000), run in PowerShell:",
   "TDM_LIVEKIT.Ssl.Step2Note": "In 3–5 seconds you'll get a URL like <code>https://random-words.trycloudflare.com</code>. Keep that window open while playing.",
   "TDM_LIVEKIT.Ssl.Step3Title": "3. Share the HTTPS URL and enable LiveKit",
-  "TDM_LIVEKIT.Ssl.Step3Desc": "Share that <code>https://...trycloudflare.com</code> URL with your players, paste your <strong>personal Taller de Meix key</strong> in Module Settings, and enable Audio & Video!",
+  "TDM_LIVEKIT.Ssl.Step3Desc": "Edit <code>%LOCALAPPDATA%\\FoundryVTT\\Config\\options.json</code> and set <code>\"proxyPort\": 443</code>, <code>\"proxySSL\": true</code>, <code>\"sslCert\": null</code>, and <code>\"sslKey\": null</code> (restart Foundry so sockets work cleanly). Share that <code>https://...trycloudflare.com</code> URL with your players and enable Audio & Video!",
   "TDM_LIVEKIT.Ssl.CopyBtn": "Copy",
   "TDM_LIVEKIT.Ssl.CopiedBtn": "Copied!",
   "TDM_LIVEKIT.Ssl.CloseBtn": "Close"

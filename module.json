@@ -1,8 +1,8 @@
 {
   "id": "tallerdemeix-livekit",
   "title": "El Taller de Meix - LiveKit A/V",
-  "description": "Cliente de Audio/Vídeo LiveKit para Foundry VTT (v12 – v14) conectado automáticamente a El Taller de Meix. Solo requiere la clave personal del Máster, con simulcast optimizado y compatibilidad total con Modo Conversación de Cámaras y Compartir Pantalla.",
-  "version": "1.0.8",
+  "description": "Free LiveKit A/V client for Foundry VTT (v12 – v14) with simulcast, adaptive streaming, and full support for your own LiveKit server / LiveKit Cloud or 1-click connection to El Taller de Meix's managed server.",
+  "version": "1.1.0",
   "compatibility": {
     "minimum": "12",
     "verified": "14.369",

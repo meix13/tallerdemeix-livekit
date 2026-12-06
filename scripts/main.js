@@ -1,8 +1,10 @@
 import { MODULE_ID, TallerDeMeixLiveKitClient } from "./livekit-client-wrapper.js";
 
 const SOCKET_NAME = `module.${MODULE_ID}`;
+const PATREON_URL = "https://www.patreon.com/c/tallerdemeix";
 let _langOverrideDict = null;
 let _pendingJoinCode = null;
+let _pendingCustomTokenResolvers = [];
 
 async function loadLangOverride(lang) {
   if (lang !== "en" && lang !== "es") {
@@ -21,6 +23,125 @@ function t(key) {
   const ov = _langOverrideDict?.[key];
   if (typeof ov === "string") return ov;
   return globalThis.game?.i18n?.localize(key) || key;
+}
+
+function getServerMode() {
+  try {
+    return game.settings.get(MODULE_ID, "serverMode") === "custom" ? "custom" : "managed";
+  } catch {
+    return "managed";
+  }
+}
+
+function getCustomServerUrl() {
+  try {
+    return (game.settings.get(MODULE_ID, "customServerUrl") || "").trim().replace(/\/+$/, "");
+  } catch {
+    return "";
+  }
+}
+
+function getCustomApiKey() {
+  try {
+    return (game.settings.get(MODULE_ID, "customApiKey") || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+function getCustomApiSecret() {
+  try {
+    return (game.settings.get(MODULE_ID, "customApiSecret") || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+function getCustomRoomName() {
+  const raw = String(game.world?.id || "foundry-world").toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+  return `foundry-${raw || "world"}`;
+}
+
+function base64UrlEncodeBytes(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64UrlEncodeJson(obj) {
+  return base64UrlEncodeBytes(new TextEncoder().encode(JSON.stringify(obj)));
+}
+
+async function signLiveKitJwt({ apiKey, apiSecret, roomName, identity, name, metadata, ttlSeconds = 21600 }) {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("Web Crypto API (HTTPS) is required to sign LiveKit tokens.");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const header = { alg: "HS256", typ: "JWT" };
+  const payload = {
+    iss: apiKey,
+    sub: String(identity),
+    name: String(name || identity),
+    metadata: metadata ? JSON.stringify(metadata) : "",
+    nbf: now - 10,
+    exp: now + ttlSeconds,
+    video: {
+      room: roomName,
+      roomJoin: true,
+      canPublish: true,
+      canSubscribe: true,
+      canPublishData: true
+    }
+  };
+  const signingInput = `${base64UrlEncodeJson(header)}.${base64UrlEncodeJson(payload)}`;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(apiSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sigBuf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signingInput));
+  return `${signingInput}.${base64UrlEncodeBytes(new Uint8Array(sigBuf))}`;
+}
+
+async function buildCustomSessionForUser(userId, userName) {
+  const url = getCustomServerUrl();
+  const apiKey = getCustomApiKey();
+  const apiSecret = getCustomApiSecret();
+  if (!url || !apiKey || !apiSecret) {
+    return null;
+  }
+  const roomName = getCustomRoomName();
+  const token = await signLiveKitJwt({
+    apiKey,
+    apiSecret,
+    roomName,
+    identity: userId,
+    name: userName || "User",
+    metadata: { fvttUserId: userId }
+  });
+  return { url, token, roomName };
+}
+
+function waitForCustomTokenFromGM(timeoutMs = 8000) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      _pendingCustomTokenResolvers = _pendingCustomTokenResolvers.filter((fn) => fn !== finish);
+      resolve(val);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    _pendingCustomTokenResolvers.push(finish);
+    game.socket?.emit(SOCKET_NAME, {
+      action: "requestCustomToken",
+      userId: game.user?.id,
+      userName: game.user?.name || "Player"
+    });
+  });
 }
 
 function getPortalUrl() {
@@ -135,45 +256,96 @@ export class TallerDeMeixAVClient extends BaseAVClient {
     this._socketBound = true;
     game.socket.on(SOCKET_NAME, async (payload) => {
       if (!payload || typeof payload !== "object") return;
-      if (payload.action === "requestJoinCode" && game.user?.isGM) {
+      if (payload.action === "requestJoinCode" && game.user?.isGM && getServerMode() === "managed") {
         const existing = getStoredJoinCode();
         if (existing) {
           game.socket.emit(SOCKET_NAME, { action: "joinCodeReady", joinCode: existing });
         } else if (getApiKey()) {
           await requestGMSession();
         }
-      } else if (payload.action === "joinCodeReady" && !game.user?.isGM && payload.joinCode) {
+      } else if (payload.action === "joinCodeReady" && !game.user?.isGM && payload.joinCode && getServerMode() === "managed") {
         if (!this._liveKitClient._connected && !this._connecting) {
           this.connect(payload.joinCode);
+        }
+      } else if (payload.action === "requestCustomToken" && game.user?.isGM && getServerMode() === "custom" && payload.userId) {
+        try {
+          const session = await buildCustomSessionForUser(payload.userId, payload.userName);
+          if (session) {
+            game.socket.emit(SOCKET_NAME, {
+              action: "customTokenReady",
+              targetUserId: payload.userId,
+              url: session.url,
+              token: session.token,
+              roomName: session.roomName
+            });
+          }
+        } catch (err) {
+          console.warn(`${MODULE_ID} | Error firmando token personalizado para jugador:`, err);
+        }
+      } else if (payload.action === "customTokenReady" && !game.user?.isGM && payload.targetUserId === game.user?.id) {
+        const session = { url: payload.url, token: payload.token, roomName: payload.roomName };
+        if (_pendingCustomTokenResolvers.length > 0) {
+          const resolvers = [..._pendingCustomTokenResolvers];
+          _pendingCustomTokenResolvers = [];
+          for (const resolve of resolvers) resolve(session);
+        } else if (!this._liveKitClient._connected && !this._connecting) {
+          this.connect({ customSession: session });
+        }
+      } else if (payload.action === "customRoomReady" && !game.user?.isGM && getServerMode() === "custom") {
+        if (!this._liveKitClient._connected && !this._connecting) {
+          this.connect();
         }
       }
     });
   }
 
-  async connect(overrideJoinCode = null) {
+  async connect(override = null) {
     if (this._connecting) return false;
     this._connecting = true;
     try {
       this._bindSocket();
       let sessionData = null;
+      const mode = getServerMode();
 
-      if (game.user?.isGM) {
-        sessionData = await requestGMSession();
-      } else {
-        const code = overrideJoinCode || getStoredJoinCode();
-        if (code) {
-          sessionData = await requestPlayerJoin(code);
+      if (mode === "custom") {
+        if (override && typeof override === "object" && override.customSession) {
+          sessionData = override.customSession;
+        } else if (game.user?.isGM) {
+          sessionData = await buildCustomSessionForUser(game.user.id, game.user.name || "GM");
+          if (!sessionData) {
+            ui.notifications?.warn(t("TDM_LIVEKIT.Notify.MissingCustomConfig"));
+            return false;
+          }
+        } else {
+          sessionData = await waitForCustomTokenFromGM();
+          if (!sessionData) {
+            ui.notifications?.info(t("TDM_LIVEKIT.Notify.WaitingGM"));
+            return false;
+          }
         }
-        if (!sessionData) {
-          ui.notifications?.info(t("TDM_LIVEKIT.Notify.WaitingGM"));
-          game.socket?.emit(SOCKET_NAME, { action: "requestJoinCode" });
-          return false;
+      } else {
+        const overrideJoinCode = typeof override === "string" ? override : null;
+        if (game.user?.isGM) {
+          sessionData = await requestGMSession();
+        } else {
+          const code = overrideJoinCode || getStoredJoinCode();
+          if (code) {
+            sessionData = await requestPlayerJoin(code);
+          }
+          if (!sessionData) {
+            ui.notifications?.info(t("TDM_LIVEKIT.Notify.WaitingGM"));
+            game.socket?.emit(SOCKET_NAME, { action: "requestJoinCode" });
+            return false;
+          }
         }
       }
 
       if (!sessionData?.url || !sessionData?.token) return false;
 
       await this._liveKitClient.connect(sessionData.url, sessionData.token, sessionData.roomName);
+      if (mode === "custom" && game.user?.isGM) {
+        game.socket?.emit(SOCKET_NAME, { action: "customRoomReady", roomName: sessionData.roomName });
+      }
       await this.updateLocalStream();
       ui.notifications?.info(t("TDM_LIVEKIT.Notify.Connected"));
       return true;
@@ -373,6 +545,24 @@ Hooks.once("init", () => {
     onChange: (val) => loadLangOverride(val)
   });
 
+  game.settings.register(MODULE_ID, "serverMode", {
+    name: "TDM_LIVEKIT.Settings.ServerMode.Name",
+    hint: "TDM_LIVEKIT.Settings.ServerMode.Hint",
+    scope: "world",
+    config: true,
+    type: String,
+    choices: {
+      managed: "TDM_LIVEKIT.Settings.ServerMode.Managed",
+      custom: "TDM_LIVEKIT.Settings.ServerMode.Custom"
+    },
+    default: "managed",
+    onChange: () => {
+      if (game.user?.isGM && game.webrtc?.client instanceof TallerDeMeixAVClient) {
+        game.webrtc.connect?.();
+      }
+    }
+  });
+
   game.settings.register(MODULE_ID, "apiKey", {
     name: "TDM_LIVEKIT.Settings.ApiKey.Name",
     hint: "TDM_LIVEKIT.Settings.ApiKey.Hint",
@@ -381,10 +571,37 @@ Hooks.once("init", () => {
     type: String,
     default: "",
     onChange: () => {
-      if (game.user?.isGM && game.webrtc?.client instanceof TallerDeMeixAVClient) {
+      if (game.user?.isGM && getServerMode() === "managed" && game.webrtc?.client instanceof TallerDeMeixAVClient) {
         game.webrtc.connect?.();
       }
     }
+  });
+
+  game.settings.register(MODULE_ID, "customServerUrl", {
+    name: "TDM_LIVEKIT.Settings.CustomUrl.Name",
+    hint: "TDM_LIVEKIT.Settings.CustomUrl.Hint",
+    scope: "world",
+    config: true,
+    type: String,
+    default: ""
+  });
+
+  game.settings.register(MODULE_ID, "customApiKey", {
+    name: "TDM_LIVEKIT.Settings.CustomApiKey.Name",
+    hint: "TDM_LIVEKIT.Settings.CustomApiKey.Hint",
+    scope: "client",
+    config: true,
+    type: String,
+    default: ""
+  });
+
+  game.settings.register(MODULE_ID, "customApiSecret", {
+    name: "TDM_LIVEKIT.Settings.CustomApiSecret.Name",
+    hint: "TDM_LIVEKIT.Settings.CustomApiSecret.Hint",
+    scope: "client",
+    config: true,
+    type: String,
+    default: ""
   });
 
   game.settings.register(MODULE_ID, "portalUrl", {
@@ -557,7 +774,9 @@ Hooks.on("renderAVConfig", (_app, html) => {
 
   const lkClient = game.webrtc?.client?._liveKitClient;
   const isConnected = Boolean(lkClient?._connected);
-  const url = lkClient?.connectedUrl || "wss://livekit.tallerdemeix.com";
+  const mode = getServerMode();
+  const isCustom = mode === "custom";
+  const url = lkClient?.connectedUrl || (isCustom ? (getCustomServerUrl() || "—") : "wss://livekit.tallerdemeix.com");
   const roomName = lkClient?.connectedRoomName || lkClient?.liveKitRoom?.name || "—";
   const count = lkClient?.liveKitParticipants?.size || 0;
 
@@ -570,9 +789,23 @@ Hooks.on("renderAVConfig", (_app, html) => {
     ? `<span style="color:#86efac;background:rgba(34,197,94,0.15);border:1px solid rgba(74,222,128,0.45);padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;">${t("TDM_LIVEKIT.ServerPanel.Connected")}</span>`
     : `<span style="color:#f3c083;background:rgba(217,138,71,0.16);border:1px solid rgba(217,138,71,0.55);padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;">${t("TDM_LIVEKIT.ServerPanel.Disconnected")}</span>`;
 
+  const panelTitle = isCustom ? t("TDM_LIVEKIT.ServerPanel.TitleCustom") : t("TDM_LIVEKIT.ServerPanel.Title");
   const hintHtml = game.user?.isGM
-    ? `<p style="margin:10px 0 0;font-size:0.86em;color:#a69b90;">${t("TDM_LIVEKIT.ServerPanel.HintGM")}</p>`
-    : `<p style="margin:10px 0 0;font-size:0.86em;color:#a69b90;">${t("TDM_LIVEKIT.ServerPanel.HintPlayer")}</p>`;
+    ? `<p style="margin:10px 0 0;font-size:0.86em;color:#a69b90;">${isCustom ? t("TDM_LIVEKIT.ServerPanel.HintGMCustom") : t("TDM_LIVEKIT.ServerPanel.HintGM")}</p>`
+    : `<p style="margin:10px 0 0;font-size:0.86em;color:#a69b90;">${isCustom ? t("TDM_LIVEKIT.ServerPanel.HintPlayerCustom") : t("TDM_LIVEKIT.ServerPanel.HintPlayer")}</p>`;
+
+  const showPatreonPromo = game.user?.isGM && (isCustom || !getApiKey());
+  const patreonPromoHtml = showPatreonPromo
+    ? `
+      <div style="margin-top:12px;padding:11px 13px;border-radius:8px;border:1px solid rgba(184,44,50,0.6);background:linear-gradient(180deg, rgba(158,36,41,0.18) 0%, rgba(21,17,28,0.92) 100%);font-size:0.86em;">
+        <div style="font-weight:700;color:#f0ab67;margin-bottom:4px;">${t("TDM_LIVEKIT.ServerPanel.PatreonPromoTitle")}</div>
+        <div style="color:#efe6d8;margin-bottom:9px;">${t("TDM_LIVEKIT.ServerPanel.PatreonPromoText")}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <a href="${PATREON_URL}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;background:#9e2429;color:#fff8f0;border:1px solid rgba(240,171,103,0.55);border-radius:6px;padding:5px 12px;text-decoration:none;font-weight:700;font-size:0.9em;">${t("TDM_LIVEKIT.ServerPanel.PatreonPromoBtn")}</a>
+          <a href="https://tallerdemeix.com" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;background:rgba(217,138,71,0.16);color:#f0ab67;border:1px solid rgba(217,138,71,0.45);border-radius:6px;padding:5px 12px;text-decoration:none;font-weight:600;font-size:0.9em;">tallerdemeix.com ↗</a>
+        </div>
+      </div>`
+    : "";
 
   const isHttps = window.location.protocol === "https:";
   const isSecure = Boolean(window.isSecureContext);
@@ -595,7 +828,7 @@ Hooks.on("renderAVConfig", (_app, html) => {
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;padding-bottom:9px;border-bottom:1px solid rgba(217,138,71,0.28);">
       <div style="display:flex;align-items:center;gap:9px;">
         <img src="modules/tallerdemeix-livekit/assets/tdm-logo.svg" alt="El Taller de Meix" style="width:26px;height:26px;object-fit:contain;filter:drop-shadow(0 1px 4px rgba(0,0,0,0.65));" />
-        <strong style="font-size:1.02em;color:#f0ab67;">${t("TDM_LIVEKIT.ServerPanel.Title")}</strong>
+        <strong style="font-size:1.02em;color:#f0ab67;">${panelTitle}</strong>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
         <span style="font-size:9.5px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#f0ab67;background:rgba(217,138,71,0.14);border:1px solid rgba(217,138,71,0.55);padding:2px 7px;border-radius:999px;">El Taller de Meix</span>
@@ -608,6 +841,7 @@ Hooks.on("renderAVConfig", (_app, html) => {
       <div><strong style="color:#a69b90;">${t("TDM_LIVEKIT.ServerPanel.Participants")}</strong> ${count}</div>
     </div>
     ${hintHtml}
+    ${patreonPromoHtml}
     ${sslAlertHtml}
     <div style="margin-top:11px;">
       <button type="button" class="tdm-lk-open-ssl-guide" style="background:rgba(56,189,248,0.16);color:#7dd3fc;border:1px solid rgba(56,189,248,0.48);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:0.84em;font-weight:600;">${t("TDM_LIVEKIT.Ssl.OpenGuideBtn")}</button>

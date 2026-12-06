@@ -1,9 +1,26 @@
-# El Taller de Meix - LiveKit A/V
+# El Taller de Meix — LiveKit A/V (`tallerdemeix-livekit`)
 
-Módulo cliente de Audio/Vídeo LiveKit para **Foundry VTT v13 / v14**, conectado automáticamente al servidor de **El Taller de Meix** (`https://tallerdemeix.com`).
+Modern, lightweight **LiveKit A/V Client** for **Foundry VTT v12, v13 & v14** with simulcast, dynacast, adaptive streaming, and bilingual UI (**EN / ES**).
 
-## Características
-- **Configuración en 10 segundos:** el Máster solo pega su clave personal de Taller de Meix (se guarda localmente en su navegador y nunca se comparte con los jugadores).
-- **Seguridad real:** las claves de LiveKit nunca salen del servidor; el backend genera tokens temporales por sesión y controla el acceso por suscripción de Patreon.
-- **Optimizado para rol:** simulcast, dynacast y 3 perfiles de calidad de cámara (360p / 480p / 720p).
-- **100 % compatible** con `dorso-oscuro-camaras` (Modo Conversación y Salas Privadas) y `compartir-pantalla-livekit` (Compartir Pantalla HD).
+## Two Server Modes
+
+### 1. Custom Server / LiveKit Cloud (100% Free — BYOS)
+Connect to any self-hosted [LiveKit](https://livekit.io/) server or LiveKit Cloud instance:
+1. Open **Module Settings → El Taller de Meix - LiveKit A/V**.
+2. Set **LiveKit Server Mode** to **Custom Server / LiveKit Cloud (Free)**.
+3. Enter your **Server URL** (`wss://...`), **API Key**, and **API Secret**.
+   - Your API Secret is stored **locally in the GM's browser only** (`scope: "client"`). Room JWTs are signed locally via the browser's Web Crypto API (`crypto.subtle`) and issued per player over Foundry's socket — players never receive your API Secret.
+
+### 2. El Taller de Meix Managed Server (1-Click Setup)
+Don't want to self-host or maintain a LiveKit server?
+- Support **El Taller de Meix** on [Patreon](https://www.patreon.com/c/tallerdemeix) to get instant access to our dedicated LiveKit server (`wss://livekit.tallerdemeix.com`) plus our full Foundry VTT module suite (Polaroid Cameras & Private Rooms, 1080p Screen Share, Live Audio Stream, Session Recorder, and more).
+- Just paste your personal key from [tallerdemeix.com](https://tallerdemeix.com) and your players connect automatically.
+
+## Features
+- Native Foundry VTT v12 / v13 / v14 `AVClient` integration.
+- Simulcast, Dynacast, Adaptive Stream, and 3 selectable camera quality profiles (`360p`, `480p`, `720p`).
+- Clean track separation for screen sharing (`screen_share` / `screen_share_audio`) and live background music (`tdm-bgm-audio`).
+- Built-in 2-minute free HTTPS guide (Cloudflare Tunnel) for self-hosted GMs.
+
+## License
+MIT License — see [LICENSE](LICENSE). Includes `livekit-client` under Apache 2.0 (`vendor/LICENSE-livekit-client`).

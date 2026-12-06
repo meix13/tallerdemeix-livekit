@@ -7,6 +7,16 @@ import {
 
 export const MODULE_ID = "tallerdemeix-livekit";
 
+const BGM_TRACK_NAME = "tdm-bgm-audio";
+
+function isExternalManagedPublication(publication) {
+  return (
+    publication?.source === Track.Source.ScreenShare ||
+    publication?.source === Track.Source.ScreenShareAudio ||
+    publication?.trackName === BGM_TRACK_NAME
+  );
+}
+
 const QUALITY_PROFILES = {
   low: {
     resolution: VideoPresets.h360.resolution,
@@ -155,8 +165,8 @@ export class TallerDeMeixLiveKitClient {
 
     room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
       syncParticipants();
-      // Dejar que compartir-pantalla-livekit gestione las pistas screen_share
-      if (publication?.source === Track.Source.ScreenShare || publication?.source === Track.Source.ScreenShareAudio) {
+      // Dejar que compartir-pantalla y audio-stream gestionen sus propias pistas
+      if (isExternalManagedPublication(publication)) {
         return;
       }
       if (track.kind === Track.Kind.Audio) {
@@ -167,7 +177,7 @@ export class TallerDeMeixLiveKitClient {
     });
 
     room.on(RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
-      if (publication?.source === Track.Source.ScreenShare || publication?.source === Track.Source.ScreenShareAudio) {
+      if (isExternalManagedPublication(publication)) {
         return;
       }
       if (track.kind === Track.Kind.Audio) {
@@ -189,7 +199,7 @@ export class TallerDeMeixLiveKitClient {
 
     room.on(RoomEvent.LocalTrackPublished, (publication) => {
       syncParticipants();
-      if (publication?.source === Track.Source.ScreenShare || publication?.source === Track.Source.ScreenShareAudio) {
+      if (isExternalManagedPublication(publication)) {
         return;
       }
       this._rebuildStreamForParticipant(room.localParticipant);
@@ -197,7 +207,7 @@ export class TallerDeMeixLiveKitClient {
     });
 
     room.on(RoomEvent.LocalTrackUnpublished, (publication) => {
-      if (publication?.source === Track.Source.ScreenShare || publication?.source === Track.Source.ScreenShareAudio) {
+      if (isExternalManagedPublication(publication)) {
         return;
       }
       this._rebuildStreamForParticipant(room.localParticipant);
@@ -287,6 +297,7 @@ export class TallerDeMeixLiveKitClient {
       if (
         publication.kind === "audio" &&
         publication.source !== "screen_share_audio" &&
+        publication.trackName !== BGM_TRACK_NAME &&
         publication.track
       ) {
         audioTrack = publication.track;

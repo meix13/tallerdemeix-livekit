@@ -11,9 +11,9 @@ Connect to any self-hosted [LiveKit](https://livekit.io/) server or LiveKit Clou
 3. Enter your **Server URL** (`wss://...`), **API Key**, and **API Secret**.
    - Your API Secret is stored **locally in the GM's browser only** (`scope: "client"`). Room JWTs are signed locally via the browser's Web Crypto API (`crypto.subtle`) and issued per player over Foundry's socket — players never receive your API Secret.
 
-### 2. El Taller de Meix Managed Server (1-Click Setup)
-Don't want to self-host or maintain a LiveKit server?
-- Support **El Taller de Meix** on [Patreon](https://www.patreon.com/c/tallerdemeix) to get instant access to our dedicated LiveKit server (`wss://livekit.tallerdemeix.com`) plus our full Foundry VTT module suite (Polaroid Cameras & Private Rooms, 1080p Screen Share, Live Audio Stream, Session Recorder, and more).
+### 2. El Taller de Meix — Dedicated European LiveKit Server (1-Click Setup)
+Playing from **Europe** and don't want to self-host or deal with higher latency to US servers?
+- Support **El Taller de Meix** on [Patreon](https://www.patreon.com/c/tallerdemeix) to get instant access to our **dedicated European LiveKit server** (`wss://livekit.tallerdemeix.com`, low latency across Europe) plus our full Foundry VTT module suite (Polaroid Cameras & Private Rooms, 1080p Screen Share, Live Audio Stream, Session Recorder, and more).
 - Just paste your personal key from [tallerdemeix.com](https://tallerdemeix.com) and your players connect automatically.
 
 ## Features

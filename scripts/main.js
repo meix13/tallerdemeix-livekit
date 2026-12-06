@@ -494,6 +494,20 @@ export class TallerDeMeixAVClient extends BaseAVClient {
         }
       }
     }
+
+    // Cambio de volumen o mute individual (o muteAll global) de jugadores en la barra de cámaras
+    if (keys.has("client.muteAll")) {
+      this._liveKitClient?.applyAllUserAudioVolumes?.();
+    } else {
+      const touchedUsers = new Set();
+      for (const k of keys) {
+        const m = k.match(/^client\.users\.([^.]+)\.(volume|muted)$/);
+        if (m && m[1]) touchedUsers.add(m[1]);
+      }
+      for (const targetUid of touchedUsers) {
+        this._liveKitClient?.applyUserAudioVolume?.(targetUid);
+      }
+    }
   }
 
   async _enumerate(kind) {

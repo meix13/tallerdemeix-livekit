@@ -45,6 +45,7 @@ export class TallerDeMeixLiveKitClient {
     this.liveKitParticipants = new Map(); // fvttUserId -> LiveKit Participant
     this._mediaStreams = new Map(); // fvttUserId -> MediaStream
     this._audioElements = new Map(); // trackSid -> HTMLAudioElement
+    this._audioEntries = new Map(); // trackSid -> { el, track, userId }
     this._activeSpeakerIds = new Set();
     this._connected = false;
     this.connectedUrl = "";
@@ -237,16 +238,57 @@ export class TallerDeMeixLiveKitClient {
 
   _attachRemoteAudio(track, participant) {
     const sid = track.sid || `${participant?.identity}-${Date.now()}`;
+    const userId = this._resolveUserId(participant);
     this._detachRemoteAudio(track);
     const el = track.attach();
     el.autoplay = true;
     el.dataset.tdmLivekitAudio = sid;
+    if (userId) el.dataset.tdmLivekitUser = userId;
     const sinkId = this.avClient?.settings?.client?.audioSink;
     if (sinkId && typeof el.setSinkId === "function") {
       el.setSinkId(sinkId).catch(() => {});
     }
     document.body.appendChild(el);
     this._audioElements.set(sid, el);
+    this._audioEntries.set(sid, { el, track, userId });
+    if (userId) {
+      this.applyUserAudioVolume(userId);
+    }
+  }
+
+  applyUserAudioVolume(userId) {
+    if (!userId) return;
+    const clientCfg = this.avClient?.settings?.client || {};
+    const uCfg = clientCfg.users?.[userId] || {};
+    const rawVol = uCfg.volume;
+    const vol = Number.isFinite(Number(rawVol)) ? Math.min(1, Math.max(0, Number(rawVol))) : 1;
+    const isMuted = Boolean(clientCfg.muteAll) || Boolean(uCfg.muted) || vol <= 0;
+    const effective = isMuted ? 0 : vol;
+
+    for (const entry of this._audioEntries.values()) {
+      if (entry.userId !== userId) continue;
+      if (entry.track && typeof entry.track.setVolume === "function") {
+        try {
+          entry.track.setVolume(effective);
+        } catch {
+          // ignore
+        }
+      }
+      if (entry.el) {
+        entry.el.muted = isMuted;
+        entry.el.volume = effective;
+      }
+    }
+  }
+
+  applyAllUserAudioVolumes() {
+    const seen = new Set();
+    for (const entry of this._audioEntries.values()) {
+      if (entry.userId && !seen.has(entry.userId)) {
+        seen.add(entry.userId);
+        this.applyUserAudioVolume(entry.userId);
+      }
+    }
   }
 
   _detachRemoteAudio(track) {
@@ -257,9 +299,12 @@ export class TallerDeMeixLiveKitClient {
     } catch {
       // ignore
     }
-    if (track.sid && this._audioElements.has(track.sid)) {
-      this._audioElements.get(track.sid)?.remove();
-      this._audioElements.delete(track.sid);
+    if (track.sid) {
+      if (this._audioElements.has(track.sid)) {
+        this._audioElements.get(track.sid)?.remove();
+        this._audioElements.delete(track.sid);
+      }
+      this._audioEntries.delete(track.sid);
     }
   }
 
@@ -272,6 +317,7 @@ export class TallerDeMeixLiveKitClient {
       }
     }
     this._audioElements.clear();
+    this._audioEntries.clear();
   }
 
   getUserVideoTrack(userId) {

@@ -96,7 +96,9 @@ export class TallerDeMeixLiveKitClient {
   initializeRoom() {
     const profile = this.getQualityProfile();
     const room = new Room({
-      adaptiveStream: true,
+      // adaptiveStream: false evita que LiveKit pause pistas de vídeo remotas cuando una cámara
+      // sale del viewport (scroll lateral, cámaras flotantes o Ventana Externa en otro monitor)
+      adaptiveStream: false,
       dynacast: true,
       videoCaptureDefaults: {
         resolution: profile.resolution

@@ -537,6 +537,10 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
   async getVideoDevices() {
     return this._enumerate("videoinput");
   }
+
+  async getVideoSources() {
+    return this._enumerate("videoinput");
+  }
 };
 }
 
@@ -681,6 +685,9 @@ Hooks.once("init", () => {
 Hooks.once("ready", async () => {
   if (_pendingJoinCode && game.user?.isGM) {
     await setStoredJoinCode(_pendingJoinCode);
+  }
+  if (game.user?.isGM && game.modules?.get("avclient-livekit")?.active) {
+    ui.notifications?.error(t("TDM_LIVEKIT.Notify.ConflictAvClientLivekit"), { permanent: true });
   }
   if (!window.isSecureContext) {
     ui.notifications?.warn(t("TDM_LIVEKIT.Ssl.WarnNotify"), { permanent: true });

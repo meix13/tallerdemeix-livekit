@@ -62,5 +62,6 @@
   "TDM_LIVEKIT.Ssl.Step3Desc": "Edit <code>%LOCALAPPDATA%\\FoundryVTT\\Config\\options.json</code> and set <code>\"proxyPort\": 443</code>, <code>\"proxySSL\": true</code>, <code>\"sslCert\": null</code>, and <code>\"sslKey\": null</code> (restart Foundry so sockets work cleanly). Share that <code>https://...trycloudflare.com</code> URL with your players and enable Audio & Video!",
   "TDM_LIVEKIT.Ssl.CopyBtn": "Copy",
   "TDM_LIVEKIT.Ssl.CopiedBtn": "Copied!",
-  "TDM_LIVEKIT.Ssl.CloseBtn": "Close"
+  "TDM_LIVEKIT.Ssl.CloseBtn": "Close",
+  "TDM_LIVEKIT.Notify.ConflictAvClientLivekit": "El Taller de Meix (LiveKit): 'avclient-livekit' is also enabled in this world. Disable 'avclient-livekit' in Manage Modules and reload to prevent Audio/Video Configuration from breaking."
 }

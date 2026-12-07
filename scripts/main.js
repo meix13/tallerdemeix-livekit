@@ -541,7 +541,10 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
 }
 
 Hooks.once("init", () => {
-  const BaseAVClient = foundry?.av?.AVClient ?? globalThis.AVClient;
+  const BaseAVClient =
+    foundry?.av?.AVClient ??
+    (typeof AVClient !== "undefined" ? AVClient : null) ??
+    globalThis.AVClient;
   if (BaseAVClient && !TallerDeMeixAVClient) {
     TallerDeMeixAVClient = createTallerDeMeixAVClientClass(BaseAVClient);
   }

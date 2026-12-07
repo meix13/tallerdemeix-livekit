@@ -233,9 +233,10 @@ async function requestPlayerJoin(joinCode) {
   return data;
 }
 
-const BaseAVClient = foundry?.av?.AVClient ?? globalThis.AVClient;
+export let TallerDeMeixAVClient = null;
 
-export class TallerDeMeixAVClient extends BaseAVClient {
+function createTallerDeMeixAVClientClass(BaseAVClient) {
+  return class TallerDeMeixAVClient extends BaseAVClient {
   constructor(master, settings) {
     super(master, settings);
     this._liveKitClient = new TallerDeMeixLiveKitClient(this);
@@ -536,11 +537,16 @@ export class TallerDeMeixAVClient extends BaseAVClient {
   async getVideoDevices() {
     return this._enumerate("videoinput");
   }
+};
 }
 
 Hooks.once("init", () => {
+  const BaseAVClient = foundry?.av?.AVClient ?? globalThis.AVClient;
+  if (BaseAVClient && !TallerDeMeixAVClient) {
+    TallerDeMeixAVClient = createTallerDeMeixAVClientClass(BaseAVClient);
+  }
   console.log(`${MODULE_ID} | Registrando TallerDeMeixAVClient en CONFIG.WebRTC.clientClass`);
-  if (CONFIG?.WebRTC) {
+  if (CONFIG?.WebRTC && TallerDeMeixAVClient) {
     CONFIG.WebRTC.clientClass = TallerDeMeixAVClient;
   }
 
@@ -571,7 +577,7 @@ Hooks.once("init", () => {
     },
     default: "managed",
     onChange: () => {
-      if (game.user?.isGM && game.webrtc?.client instanceof TallerDeMeixAVClient) {
+      if (game.user?.isGM && TallerDeMeixAVClient && game.webrtc?.client instanceof TallerDeMeixAVClient) {
         game.webrtc.connect?.();
       }
     }
@@ -585,7 +591,7 @@ Hooks.once("init", () => {
     type: String,
     default: "",
     onChange: () => {
-      if (game.user?.isGM && getServerMode() === "managed" && game.webrtc?.client instanceof TallerDeMeixAVClient) {
+      if (game.user?.isGM && getServerMode() === "managed" && TallerDeMeixAVClient && game.webrtc?.client instanceof TallerDeMeixAVClient) {
         game.webrtc.connect?.();
       }
     }

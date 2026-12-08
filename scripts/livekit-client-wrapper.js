@@ -121,26 +121,49 @@ export class TallerDeMeixLiveKitClient {
       this.liveKitParticipants.clear();
       if (room.localParticipant) {
         const lid = this._resolveUserId(room.localParticipant) || game.user?.id;
-        if (lid) this.liveKitParticipants.set(lid, room.localParticipant);
+        if (lid) {
+          this.liveKitParticipants.set(lid, room.localParticipant);
+          this._rebuildStreamForParticipant(room.localParticipant);
+        }
       }
       room.remoteParticipants.forEach((p) => {
         const uid = this._resolveUserId(p);
-        if (uid) this.liveKitParticipants.set(uid, p);
+        if (uid) {
+          this.liveKitParticipants.set(uid, p);
+          this._rebuildStreamForParticipant(p);
+        }
       });
     };
 
-    const requestRender = () => {
+    let renderTimer = null;
+    let followupTimer = null;
+    const doRender = () => {
       try {
+        syncParticipants();
         this.avClient?.master?.render?.();
       } catch {
         // ignore
+      }
+    };
+    const requestRender = (withFollowup = false) => {
+      if (renderTimer) clearTimeout(renderTimer);
+      renderTimer = setTimeout(() => {
+        renderTimer = null;
+        doRender();
+      }, 90);
+      if (withFollowup) {
+        if (followupTimer) clearTimeout(followupTimer);
+        followupTimer = setTimeout(() => {
+          followupTimer = null;
+          doRender();
+        }, 650);
       }
     };
 
     room.on(RoomEvent.Connected, () => {
       this._connected = true;
       syncParticipants();
-      requestRender();
+      requestRender(true);
     });
 
     room.on(RoomEvent.Disconnected, () => {
@@ -148,13 +171,16 @@ export class TallerDeMeixLiveKitClient {
       this._clearAudioElements();
       this.liveKitParticipants.clear();
       this._mediaStreams.clear();
-      requestRender();
+      requestRender(false);
     });
 
     room.on(RoomEvent.ParticipantConnected, (participant) => {
       const uid = this._resolveUserId(participant);
-      if (uid) this.liveKitParticipants.set(uid, participant);
-      requestRender();
+      if (uid) {
+        this.liveKitParticipants.set(uid, participant);
+        this._rebuildStreamForParticipant(participant);
+      }
+      requestRender(true);
     });
 
     room.on(RoomEvent.ParticipantDisconnected, (participant) => {
@@ -163,7 +189,7 @@ export class TallerDeMeixLiveKitClient {
         this.liveKitParticipants.delete(uid);
         this._mediaStreams.delete(uid);
       }
-      requestRender();
+      requestRender(true);
     });
 
     room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
@@ -176,7 +202,7 @@ export class TallerDeMeixLiveKitClient {
         this._attachRemoteAudio(track, participant);
       }
       this._rebuildStreamForParticipant(participant);
-      requestRender();
+      requestRender(true);
     });
 
     room.on(RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
@@ -187,17 +213,17 @@ export class TallerDeMeixLiveKitClient {
         this._detachRemoteAudio(track);
       }
       this._rebuildStreamForParticipant(participant);
-      requestRender();
+      requestRender(true);
     });
 
     room.on(RoomEvent.TrackMuted, (_pub, participant) => {
       this._rebuildStreamForParticipant(participant);
-      requestRender();
+      requestRender(true);
     });
 
     room.on(RoomEvent.TrackUnmuted, (_pub, participant) => {
       this._rebuildStreamForParticipant(participant);
-      requestRender();
+      requestRender(true);
     });
 
     room.on(RoomEvent.LocalTrackPublished, (publication) => {
@@ -206,7 +232,7 @@ export class TallerDeMeixLiveKitClient {
         return;
       }
       this._rebuildStreamForParticipant(room.localParticipant);
-      requestRender();
+      requestRender(true);
     });
 
     room.on(RoomEvent.LocalTrackUnpublished, (publication) => {
@@ -214,7 +240,7 @@ export class TallerDeMeixLiveKitClient {
         return;
       }
       this._rebuildStreamForParticipant(room.localParticipant);
-      requestRender();
+      requestRender(true);
     });
 
     room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
@@ -346,7 +372,8 @@ export class TallerDeMeixLiveKitClient {
         publication.kind === "audio" &&
         publication.source !== "screen_share_audio" &&
         publication.trackName !== BGM_TRACK_NAME &&
-        publication.track
+        publication.track &&
+        !publication.isMuted
       ) {
         audioTrack = publication.track;
       }

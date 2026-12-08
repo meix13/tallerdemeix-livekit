@@ -232,6 +232,7 @@ export class TallerDeMeixLiveKitClient {
         return;
       }
       this._rebuildStreamForParticipant(room.localParticipant);
+      this.avClient?._broadcastLocalAVState?.();
       requestRender(true);
     });
 
@@ -240,6 +241,7 @@ export class TallerDeMeixLiveKitClient {
         return;
       }
       this._rebuildStreamForParticipant(room.localParticipant);
+      this.avClient?._broadcastLocalAVState?.();
       requestRender(true);
     });
 
@@ -381,12 +383,29 @@ export class TallerDeMeixLiveKitClient {
     return audioTrack;
   }
 
+  _syncRemoteActivityState(uid, hasLiveAudio, hasLiveVideo) {
+    if (!uid || uid === game.user?.id) return;
+    const activity = this.avClient?.settings?.activity;
+    if (!activity || typeof activity !== "object") return;
+    const entry = activity[uid];
+    if (!entry) return;
+    // Si LiveKit ya está recibiendo pista activa y sin silenciar del usuario remoto,
+    // limpiar el estado obsoleto muted/hidden que Foundry pudo emitir al arrancar antes de conectar LiveKit.
+    if (hasLiveAudio && entry.muted) {
+      entry.muted = false;
+    }
+    if (hasLiveVideo && entry.hidden) {
+      entry.hidden = false;
+    }
+  }
+
   _rebuildStreamForParticipant(participant) {
     const uid = this._resolveUserId(participant);
     if (!uid) return;
     const tracks = [];
     const vTrack = this.getUserVideoTrack(uid);
     const aTrack = this.getUserAudioTrack(uid);
+    this._syncRemoteActivityState(uid, Boolean(aTrack), Boolean(vTrack));
     if (vTrack?.mediaStreamTrack) tracks.push(vTrack.mediaStreamTrack);
     if (aTrack?.mediaStreamTrack) tracks.push(aTrack.mediaStreamTrack);
     if (tracks.length > 0) {

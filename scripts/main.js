@@ -388,10 +388,24 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
     return Boolean(this._liveKitClient?._connected && worldAllowsVideo);
   }
 
+  _broadcastLocalAVState() {
+    try {
+      const uid = game.user?.id;
+      if (!uid || !game.user?.broadcastActivity) return;
+      const selfUser = this.settings?.client?.users?.[uid] || {};
+      const muted = Boolean(selfUser.muted) || !this.isAudioEnabled() || !this._liveKitClient?.isAudioEnabled?.();
+      const hidden = Boolean(selfUser.hidden) || !this.isVideoEnabled() || !this._liveKitClient?.isVideoEnabled?.();
+      game.user.broadcastActivity({ av: { muted, hidden } });
+    } catch {
+      // ignore
+    }
+  }
+
   async toggleAudio(enable) {
     const target = enable === undefined ? !this._liveKitClient.isAudioEnabled() : Boolean(enable);
     const deviceId = this.settings?.client?.audioSrc;
     await this._liveKitClient.setMicrophoneEnabled(target, deviceId);
+    this._broadcastLocalAVState();
   }
 
   async toggleBroadcast(broadcast) {
@@ -406,6 +420,7 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
     const target = enable === undefined ? !this._liveKitClient.isVideoEnabled() : Boolean(enable);
     const deviceId = this.settings?.client?.videoSrc;
     await this._liveKitClient.setCameraEnabled(target, deviceId);
+    this._broadcastLocalAVState();
   }
 
   async toggleBroadcastVideo(broadcast) {
@@ -429,6 +444,7 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
     } catch (err) {
       console.warn(`${MODULE_ID} | No se pudo activar cámara:`, err?.message || err);
     }
+    this._broadcastLocalAVState();
   }
 
   async setUserVideo(userId, videoElement) {

@@ -169,6 +169,54 @@ function getStoredJoinCode() {
   }
 }
 
+function isLocalSpectatorMode() {
+  try {
+    return Boolean(game.settings.get(MODULE_ID, "spectatorMode"));
+  } catch {
+    return false;
+  }
+}
+
+function isUserSpectator(userId) {
+  if (!userId) return false;
+  if (userId === game.user?.id && isLocalSpectatorMode()) return true;
+  const u = game.users?.get(userId);
+  return Boolean(u?.getFlag?.(MODULE_ID, "spectatorMode"));
+}
+
+async function syncLocalSpectatorState(enabled) {
+  const isSpec = Boolean(enabled);
+  try {
+    if (game.user && Boolean(game.user.getFlag?.(MODULE_ID, "spectatorMode")) !== isSpec) {
+      await game.user.setFlag(MODULE_ID, "spectatorMode", isSpec);
+    }
+  } catch (err) {
+    console.warn(`${MODULE_ID} | No se pudo guardar flag spectatorMode:`, err);
+  }
+  try {
+    game.socket?.emit(SOCKET_NAME, {
+      action: "spectatorChanged",
+      userId: game.user?.id,
+      spectator: isSpec
+    });
+  } catch {
+    // ignore
+  }
+  try {
+    const client = game.webrtc?.client;
+    if (client && typeof client.updateLocalStream === "function") {
+      await client.updateLocalStream();
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    ui.webrtc?.render?.();
+  } catch {
+    // ignore
+  }
+}
+
 async function setStoredJoinCode(code) {
   if (!game.user?.isGM) return;
   const clean = String(code || "");
@@ -296,6 +344,12 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
         if (!this._liveKitClient._connected && !this._connecting) {
           this.connect();
         }
+      } else if (payload.action === "spectatorChanged" && typeof payload.userId === "string" && game.users?.get(payload.userId)) {
+        try {
+          ui.webrtc?.render?.();
+        } catch {
+          // ignore
+        }
       }
     });
   }
@@ -365,7 +419,7 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
   }
 
   getConnectedUsers() {
-    return Array.from(this._liveKitClient.liveKitParticipants.keys());
+    return Array.from(this._liveKitClient.liveKitParticipants.keys()).filter((uid) => !isUserSpectator(uid));
   }
 
   getMediaStreamForUser(userId) {
@@ -402,7 +456,9 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
   }
 
   async toggleAudio(enable) {
-    const target = enable === undefined ? !this._liveKitClient.isAudioEnabled() : Boolean(enable);
+    const target = isLocalSpectatorMode()
+      ? false
+      : (enable === undefined ? !this._liveKitClient.isAudioEnabled() : Boolean(enable));
     const deviceId = this.settings?.client?.audioSrc;
     await this._liveKitClient.setMicrophoneEnabled(target, deviceId);
     this._broadcastLocalAVState();
@@ -417,7 +473,9 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
   }
 
   async toggleVideo(enable) {
-    const target = enable === undefined ? !this._liveKitClient.isVideoEnabled() : Boolean(enable);
+    const target = isLocalSpectatorMode()
+      ? false
+      : (enable === undefined ? !this._liveKitClient.isVideoEnabled() : Boolean(enable));
     const deviceId = this.settings?.client?.videoSrc;
     await this._liveKitClient.setCameraEnabled(target, deviceId);
     this._broadcastLocalAVState();
@@ -428,6 +486,12 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
   }
 
   async updateLocalStream() {
+    if (isLocalSpectatorMode()) {
+      try { await this._liveKitClient.setMicrophoneEnabled(false); } catch { /* ignore */ }
+      try { await this._liveKitClient.setCameraEnabled(false); } catch { /* ignore */ }
+      this._broadcastLocalAVState();
+      return;
+    }
     const mode = this.settings?.world?.mode ?? 0;
     const selfUser = this.settings?.client?.users?.[game.user?.id] || {};
     const isMuted = Boolean(selfUser.muted ?? this.settings?.client?.muted);
@@ -670,6 +734,16 @@ Hooks.once("init", () => {
     default: "medium"
   });
 
+  game.settings.register(MODULE_ID, "spectatorMode", {
+    name: "TDM_LIVEKIT.Settings.SpectatorMode.Name",
+    hint: "TDM_LIVEKIT.Settings.SpectatorMode.Hint",
+    scope: "client",
+    config: true,
+    type: Boolean,
+    default: false,
+    onChange: (val) => syncLocalSpectatorState(val)
+  });
+
   game.settings.register(MODULE_ID, "activeJoinCode", {
     scope: "world",
     config: false,
@@ -699,6 +773,7 @@ Hooks.once("init", () => {
 });
 
 Hooks.once("ready", async () => {
+  await syncLocalSpectatorState(isLocalSpectatorMode());
   if (_pendingJoinCode && game.user?.isGM) {
     await setStoredJoinCode(_pendingJoinCode);
   }
@@ -711,6 +786,16 @@ Hooks.once("ready", async () => {
   if (game.user?.isGM && !game.scenes?.active && !canvas?.scene && !window.__tdmNoSceneWarned) {
     window.__tdmNoSceneWarned = true;
     ui.notifications?.info(t("TDM_LIVEKIT.Notify.NoActiveScene"), { permanent: true });
+  }
+});
+
+Hooks.on("updateUser", (_user, changes) => {
+  if (changes?.flags?.[MODULE_ID]?.spectatorMode !== undefined) {
+    try {
+      ui.webrtc?.render?.();
+    } catch {
+      // ignore
+    }
   }
 });
 

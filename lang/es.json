@@ -21,6 +21,8 @@
   "TDM_LIVEKIT.Settings.VideoQuality.Low": "Baja (360p · ahorro de ancho de banda)",
   "TDM_LIVEKIT.Settings.VideoQuality.Medium": "Media (480p · recomendada para rol)",
   "TDM_LIVEKIT.Settings.VideoQuality.High": "Alta (720p · HD)",
+  "TDM_LIVEKIT.Settings.SpectatorMode.Name": "Modo Espectador / Desactivar este usuario para el resto (grabación)",
+  "TDM_LIVEKIT.Settings.SpectatorMode.Hint": "Ideal para una segunda ventana o cuenta de grabación/OBS: sigues viendo y escuchando a toda la mesa por LiveKit, pero tu cámara/micro no se activan y tu caja de cámara desaparece para todos.",
   "TDM_LIVEKIT.Notify.MissingKey": "El Taller de Meix (LiveKit): introduce tu Clave de Taller de Meix en Ajustes de Módulo o cambia a «Servidor propio».",
   "TDM_LIVEKIT.Notify.MissingCustomConfig": "LiveKit A/V: rellena URL, API Key y API Secret de tu servidor en Ajustes de Módulo → LiveKit A/V (o usa el servidor de El Taller de Meix).",
   "TDM_LIVEKIT.Notify.WaitingGM": "El Taller de Meix (LiveKit): esperando a que el Máster abra la sala de audio/vídeo...",

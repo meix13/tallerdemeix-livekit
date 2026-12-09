@@ -21,6 +21,8 @@
   "TDM_LIVEKIT.Settings.VideoQuality.Low": "Low (360p · bandwidth saver)",
   "TDM_LIVEKIT.Settings.VideoQuality.Medium": "Medium (480p · recommended)",
   "TDM_LIVEKIT.Settings.VideoQuality.High": "High (720p · HD)",
+  "TDM_LIVEKIT.Settings.SpectatorMode.Name": "Spectator Mode / Hide this user from everyone (recording)",
+  "TDM_LIVEKIT.Settings.SpectatorMode.Hint": "Ideal for a secondary browser/OBS recording account: you still receive everyone's audio and video via LiveKit, while your own mic/camera stay off and your camera box is hidden from the whole table.",
   "TDM_LIVEKIT.Notify.MissingKey": "El Taller de Meix (LiveKit): enter your personal key in Module Settings, or switch to \"Custom Server / LiveKit Cloud\".",
   "TDM_LIVEKIT.Notify.MissingCustomConfig": "LiveKit A/V: enter your custom Server URL, API Key and API Secret in Module Settings → LiveKit A/V (or use El Taller de Meix's managed server).",
   "TDM_LIVEKIT.Notify.WaitingGM": "El Taller de Meix (LiveKit): waiting for the GM to open the A/V room...",

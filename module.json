@@ -2,7 +2,7 @@
   "id": "tallerdemeix-livekit",
   "title": "El Taller de Meix - LiveKit A/V",
   "description": "Free LiveKit A/V client for Foundry VTT (v12 – v14) with simulcast, adaptive streaming, and full support for your own LiveKit server / LiveKit Cloud or 1-click connection to El Taller de Meix's low-latency European LiveKit server.",
-  "version": "1.1.8",
+  "version": "1.1.9",
   "compatibility": {
     "minimum": "12",
     "verified": "14.369",
@@ -44,5 +44,5 @@
   "license": "https://github.com/meix13/tallerdemeix-livekit/blob/main/LICENSE",
   "bugs": "https://github.com/meix13/tallerdemeix-livekit/issues",
   "manifest": "https://github.com/meix13/tallerdemeix-livekit/releases/latest/download/module.json",
-  "download": "https://github.com/meix13/tallerdemeix-livekit/releases/download/v1.1.8/module.zip"
+  "download": "https://github.com/meix13/tallerdemeix-livekit/releases/download/v1.1.9/module.zip"
 }

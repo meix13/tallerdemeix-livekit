@@ -215,6 +215,7 @@ async function syncLocalSpectatorState(enabled) {
   } catch {
     // ignore
   }
+  hideSelfSpectatorCard();
 }
 
 async function setStoredJoinCode(code) {
@@ -419,7 +420,14 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
   }
 
   getConnectedUsers() {
-    return Array.from(this._liveKitClient.liveKitParticipants.keys()).filter((uid) => !isUserSpectator(uid));
+    const selfId = game.user?.id;
+    return Array.from(this._liveKitClient.liveKitParticipants.keys()).filter((uid) => {
+      // Para otros usuarios, ocultar por completo a cualquier espectador.
+      // Para el propio espectador, mantener su ID en getConnectedUsers() para que Foundry
+      // conserve la barra nativa de controles (dock, mutePeers, configure...) y ocultar solo su tarjeta .camera-view.
+      if (uid === selfId && isLocalSpectatorMode()) return true;
+      return !isUserSpectator(uid);
+    });
   }
 
   getMediaStreamForUser(userId) {
@@ -797,6 +805,24 @@ Hooks.on("updateUser", (_user, changes) => {
       // ignore
     }
   }
+});
+
+function hideSelfSpectatorCard(root = document) {
+  const uid = game.user?.id;
+  if (!uid) return;
+  const spec = isLocalSpectatorMode();
+  const scope = root instanceof HTMLElement ? root : root?.[0] || document;
+  const selfCard =
+    scope.querySelector?.(`.camera-view[data-user="${uid}"]`) ||
+    document.querySelector(`#camera-views .camera-view[data-user="${uid}"]`);
+  if (selfCard) {
+    selfCard.classList.toggle("tdm-lk-spectator-hidden", spec);
+    selfCard.style.display = spec ? "none" : "";
+  }
+}
+
+Hooks.on("renderCameraViews", (_app, html) => {
+  hideSelfSpectatorCard(html);
 });
 
 function openSslGuideModal() {

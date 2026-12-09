@@ -420,14 +420,20 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
   }
 
   getConnectedUsers() {
-    const selfId = game.user?.id;
-    return Array.from(this._liveKitClient.liveKitParticipants.keys()).filter((uid) => {
-      // Para otros usuarios, ocultar por completo a cualquier espectador.
-      // Para el propio espectador, mantener su ID en getConnectedUsers() para que Foundry
-      // conserve la barra nativa de controles (dock, mutePeers, configure...) y ocultar solo su tarjeta .camera-view.
-      if (uid === selfId && isLocalSpectatorMode()) return true;
-      return !isUserSpectator(uid);
-    });
+    const selfId = game.user?.id || game.userId;
+    const ids = new Set(
+      Array.from(this._liveKitClient.liveKitParticipants.keys()).filter((uid) => {
+        // Para otros usuarios, ocultar por completo a cualquier espectador.
+        // Para el propio espectador, mantener su ID en getConnectedUsers() para que Foundry
+        // conserve la barra nativa de controles (dock, mutePeers, configure...) y ocultar solo su tarjeta .camera-view.
+        if (uid === selfId && isLocalSpectatorMode()) return true;
+        return !isUserSpectator(uid);
+      })
+    );
+    // Foundry v12 (CameraViews._refreshView) asume que el usuario local siempre está en el DOM
+    // aunque LiveKit aún no haya conectado o no haya otros participantes.
+    if (selfId) ids.add(selfId);
+    return Array.from(ids);
   }
 
   getMediaStreamForUser(userId) {

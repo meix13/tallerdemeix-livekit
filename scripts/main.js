@@ -530,15 +530,24 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
     if (!el) return;
     const track = this._liveKitClient.getUserVideoTrack(userId);
     if (track) {
-      track.attach(el);
+      const targetId = track.mediaStreamTrack?.id;
+      const curTracks = el.srcObject instanceof MediaStream ? el.srcObject.getVideoTracks() : [];
+      const alreadyAttached = Boolean(
+        targetId && curTracks.some((tr) => tr.id === targetId && tr.readyState === "live")
+      );
+      if (!alreadyAttached) {
+        track.attach(el);
+      }
       el.muted = true;
       el.playsInline = true;
-      try {
-        await el.play();
-      } catch {
-        // autoplay policy
+      if (el.paused) {
+        try {
+          await el.play();
+        } catch {
+          // autoplay policy
+        }
       }
-    } else {
+    } else if (el.srcObject) {
       el.srcObject = null;
     }
   }

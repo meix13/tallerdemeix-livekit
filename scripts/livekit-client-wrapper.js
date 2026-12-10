@@ -216,14 +216,16 @@ export class TallerDeMeixLiveKitClient {
       requestRender(true);
     });
 
-    room.on(RoomEvent.TrackMuted, (_pub, participant) => {
+    room.on(RoomEvent.TrackMuted, (pub, participant) => {
+      if (isExternalManagedPublication(pub)) return;
       this._rebuildStreamForParticipant(participant);
-      requestRender(true);
+      requestRender(pub?.kind === Track.Kind.Video);
     });
 
-    room.on(RoomEvent.TrackUnmuted, (_pub, participant) => {
+    room.on(RoomEvent.TrackUnmuted, (pub, participant) => {
+      if (isExternalManagedPublication(pub)) return;
       this._rebuildStreamForParticipant(participant);
-      requestRender(true);
+      requestRender(pub?.kind === Track.Kind.Video);
     });
 
     room.on(RoomEvent.LocalTrackPublished, (publication) => {
@@ -409,7 +411,12 @@ export class TallerDeMeixLiveKitClient {
     if (vTrack?.mediaStreamTrack) tracks.push(vTrack.mediaStreamTrack);
     if (aTrack?.mediaStreamTrack) tracks.push(aTrack.mediaStreamTrack);
     if (tracks.length > 0) {
-      this._mediaStreams.set(uid, new MediaStream(tracks));
+      const existing = this._mediaStreams.get(uid);
+      const existingIds = existing ? existing.getTracks().map((tr) => tr.id).sort().join(",") : "";
+      const nextIds = tracks.map((tr) => tr.id).sort().join(",");
+      if (!existing || existingIds !== nextIds) {
+        this._mediaStreams.set(uid, new MediaStream(tracks));
+      }
     } else {
       this._mediaStreams.delete(uid);
     }

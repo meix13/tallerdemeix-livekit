@@ -473,9 +473,12 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
     const target = isLocalSpectatorMode()
       ? false
       : (enable === undefined ? !this._liveKitClient.isAudioEnabled() : Boolean(enable));
+    const wasEnabled = this._liveKitClient.isAudioEnabled();
     const deviceId = this.settings?.client?.audioSrc;
     await this._liveKitClient.setMicrophoneEnabled(target, deviceId);
-    this._broadcastLocalAVState();
+    if (wasEnabled !== this._liveKitClient.isAudioEnabled()) {
+      this._broadcastLocalAVState();
+    }
   }
 
   async toggleBroadcast(broadcast) {
@@ -490,9 +493,12 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
     const target = isLocalSpectatorMode()
       ? false
       : (enable === undefined ? !this._liveKitClient.isVideoEnabled() : Boolean(enable));
+    const wasEnabled = this._liveKitClient.isVideoEnabled();
     const deviceId = this.settings?.client?.videoSrc;
     await this._liveKitClient.setCameraEnabled(target, deviceId);
-    this._broadcastLocalAVState();
+    if (wasEnabled !== this._liveKitClient.isVideoEnabled()) {
+      this._broadcastLocalAVState();
+    }
   }
 
   async toggleBroadcastVideo(broadcast) {
@@ -795,7 +801,81 @@ Hooks.once("init", () => {
   loadLangOverride(game.settings.get(MODULE_ID, "language"));
 });
 
+function installAntiFlickerPatches() {
+  // 1. Evitar que CameraViews._replaceHTML (Foundry v13/v14) mueva/re-inserte los <video> hermanos en renders parciales
+  const CamViewsCls =
+    foundry?.applications?.apps?.av?.CameraViews ??
+    foundry?.applications?.ui?.CameraViews ??
+    globalThis.CameraViews;
+  if (CamViewsCls?.prototype?._replaceHTML && !CamViewsCls.prototype._tdmAntiFlickerPatched) {
+    CamViewsCls.prototype._tdmAntiFlickerPatched = true;
+    const origReplaceHTML = CamViewsCls.prototype._replaceHTML;
+    CamViewsCls.prototype._replaceHTML = function (result, content, options) {
+      const isLiveKit = Boolean(TallerDeMeixAVClient && game.webrtc?.client instanceof TallerDeMeixAVClient);
+      const container = isLiveKit && !result?.cameras ? content?.querySelector?.(".camera-container") : null;
+      if (!container) {
+        return origReplaceHTML.apply(this, arguments);
+      }
+      // Preservar el MediaStream vivo si Foundry re-renderiza la tarjeta de un único usuario (ej. al mutear audio)
+      if (result && typeof result === "object") {
+        for (const [partId, newEl] of Object.entries(result)) {
+          if (partId === "cameras" || partId === "controls" || !(newEl instanceof HTMLElement)) continue;
+          const oldVid = content?.querySelector?.(`.camera-view[data-user="${partId}"] video.user-camera`);
+          const newVid = newEl.querySelector?.("video.user-camera");
+          if (
+            oldVid?.srcObject instanceof MediaStream &&
+            newVid &&
+            !newVid.hidden &&
+            oldVid.srcObject.getVideoTracks().some((tr) => tr.readyState === "live")
+          ) {
+            newVid.srcObject = oldVid.srcObject;
+            newVid.play?.().catch(() => {});
+          }
+        }
+      }
+      const origAppend = container.append;
+      container.append = function (...nodes) {
+        const toInsert = nodes.filter((n) => !(n instanceof Node && n.parentElement === container));
+        if (toInsert.length === 0) return;
+        return origAppend.apply(this, toInsert);
+      };
+      try {
+        return origReplaceHTML.apply(this, arguments);
+      } finally {
+        delete container.append;
+      }
+    };
+  }
+
+  // 2. Evitar que AVSettings.handleUserActivity destruya y recree el <video> del jugador al recibir av.muted / av.hidden
+  const AVSettingsCls = foundry?.av?.AVSettings ?? globalThis.AVSettings;
+  if (AVSettingsCls?.prototype?.handleUserActivity && !AVSettingsCls.prototype._tdmAntiFlickerPatched) {
+    AVSettingsCls.prototype._tdmAntiFlickerPatched = true;
+    const origHandleActivity = AVSettingsCls.prototype.handleUserActivity;
+    AVSettingsCls.prototype.handleUserActivity = function (userId, settings) {
+      const lkClient = TallerDeMeixAVClient && game.webrtc?.client instanceof TallerDeMeixAVClient
+        ? game.webrtc.client._liveKitClient
+        : null;
+      if (!lkClient || !ui.webrtc?.rendered) {
+        return origHandleActivity.apply(this, arguments);
+      }
+      const current = this.activity[userId] || {};
+      const next = foundry.utils.mergeObject(current, settings, { inplace: false });
+      this.activity[userId] = next;
+      const hiddenChanged = "hidden" in (settings || {}) && current.hidden !== settings.hidden;
+      const mutedChanged = "muted" in (settings || {}) && current.muted !== settings.muted;
+      if ("speaking" in (settings || {})) {
+        ui.webrtc.setUserIsSpeaking?.(userId, settings.speaking);
+      }
+      if ((hiddenChanged || mutedChanged) && document.querySelector(`#camera-views .camera-view[data-user="${userId}"]`)) {
+        lkClient._syncUserCardDOM?.(userId);
+      }
+    };
+  }
+}
+
 Hooks.once("ready", async () => {
+  installAntiFlickerPatches();
   await syncLocalSpectatorState(isLocalSpectatorMode());
   if (_pendingJoinCode && game.user?.isGM) {
     await setStoredJoinCode(_pendingJoinCode);

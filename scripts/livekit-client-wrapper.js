@@ -136,7 +136,35 @@ export class TallerDeMeixLiveKitClient {
     };
 
     let renderTimer = null;
-    let followupTimer = null;
+    const isRosterSynced = () => {
+      const camViews = document.getElementById("camera-views");
+      if (!camViews) return false;
+      const connected = this.avClient?.getConnectedUsers?.() || Array.from(this.liveKitParticipants.keys());
+      const expectedSet = new Set(connected);
+      const renderedCards = Array.from(camViews.querySelectorAll(".camera-view[data-user]"));
+      const popouts = new Set(
+        Array.from(document.querySelectorAll('[id^="camera-views-"] .camera-view[data-user]')).map((el) => el.dataset.user)
+      );
+      const presentSet = new Set(renderedCards.map((el) => el.dataset.user).filter(Boolean));
+      for (const uid of expectedSet) {
+        if (!presentSet.has(uid) && !popouts.has(uid)) return false;
+      }
+      for (const uid of presentSet) {
+        if (!expectedSet.has(uid)) return false;
+      }
+      return true;
+    };
+
+    const syncParticipantInDOM = (participant) => {
+      syncParticipants();
+      const uid = this._resolveUserId(participant);
+      if (uid && isRosterSynced()) {
+        this._syncUserCardDOM(uid);
+        return true;
+      }
+      return false;
+    };
+
     const doRender = () => {
       try {
         syncParticipants();
@@ -145,25 +173,20 @@ export class TallerDeMeixLiveKitClient {
         // ignore
       }
     };
-    const requestRender = (withFollowup = false) => {
+    const requestRender = (onlyIfRosterChanged = false) => {
+      if (onlyIfRosterChanged && isRosterSynced()) return;
       if (renderTimer) clearTimeout(renderTimer);
       renderTimer = setTimeout(() => {
         renderTimer = null;
+        if (onlyIfRosterChanged && isRosterSynced()) return;
         doRender();
       }, 90);
-      if (withFollowup) {
-        if (followupTimer) clearTimeout(followupTimer);
-        followupTimer = setTimeout(() => {
-          followupTimer = null;
-          doRender();
-        }, 650);
-      }
     };
 
     room.on(RoomEvent.Connected, () => {
       this._connected = true;
       syncParticipants();
-      requestRender(true);
+      requestRender(false);
     });
 
     room.on(RoomEvent.Disconnected, () => {
@@ -189,20 +212,21 @@ export class TallerDeMeixLiveKitClient {
         this.liveKitParticipants.delete(uid);
         this._mediaStreams.delete(uid);
       }
-      requestRender(true);
+      requestRender(false);
     });
 
     room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
-      syncParticipants();
       // Dejar que compartir-pantalla y audio-stream gestionen sus propias pistas
       if (isExternalManagedPublication(publication)) {
+        syncParticipants();
         return;
       }
       if (track.kind === Track.Kind.Audio) {
         this._attachRemoteAudio(track, participant);
       }
-      this._rebuildStreamForParticipant(participant);
-      requestRender(true);
+      if (!syncParticipantInDOM(participant)) {
+        requestRender(false);
+      }
     });
 
     room.on(RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
@@ -212,39 +236,42 @@ export class TallerDeMeixLiveKitClient {
       if (track.kind === Track.Kind.Audio) {
         this._detachRemoteAudio(track);
       }
-      this._rebuildStreamForParticipant(participant);
-      requestRender(true);
+      if (!syncParticipantInDOM(participant)) {
+        requestRender(false);
+      }
     });
 
     room.on(RoomEvent.TrackMuted, (pub, participant) => {
       if (isExternalManagedPublication(pub)) return;
-      this._rebuildStreamForParticipant(participant);
-      requestRender(pub?.kind === Track.Kind.Video);
+      if (!syncParticipantInDOM(participant)) {
+        requestRender(true);
+      }
     });
 
     room.on(RoomEvent.TrackUnmuted, (pub, participant) => {
       if (isExternalManagedPublication(pub)) return;
-      this._rebuildStreamForParticipant(participant);
-      requestRender(pub?.kind === Track.Kind.Video);
+      if (!syncParticipantInDOM(participant)) {
+        requestRender(true);
+      }
     });
 
     room.on(RoomEvent.LocalTrackPublished, (publication) => {
-      syncParticipants();
       if (isExternalManagedPublication(publication)) {
+        syncParticipants();
         return;
       }
-      this._rebuildStreamForParticipant(room.localParticipant);
+      const handled = syncParticipantInDOM(room.localParticipant);
       this.avClient?._broadcastLocalAVState?.();
-      requestRender(true);
+      if (!handled) requestRender(true);
     });
 
     room.on(RoomEvent.LocalTrackUnpublished, (publication) => {
       if (isExternalManagedPublication(publication)) {
         return;
       }
-      this._rebuildStreamForParticipant(room.localParticipant);
+      const handled = syncParticipantInDOM(room.localParticipant);
       this.avClient?._broadcastLocalAVState?.();
-      requestRender(true);
+      if (!handled) requestRender(true);
     });
 
     room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
@@ -385,6 +412,88 @@ export class TallerDeMeixLiveKitClient {
     return audioTrack;
   }
 
+  _syncUserCardDOM(userId) {
+    if (!userId) return;
+    const isSelf = userId === (game.user?.id || game.userId);
+    const clientSettings = this.avClient?.settings?.client || {};
+    const userSettings = this.avClient?.settings?.getUser?.(userId) || {};
+    const master = this.avClient?.master;
+
+    const vTrack = this.getUserVideoTrack(userId);
+    const aTrack = this.getUserAudioTrack(userId);
+
+    const canAudio = master?.canUserShareAudio ? master.canUserShareAudio(userId) : !userSettings.muted;
+    const canVideo = master?.canUserShareVideo ? master.canUserShareVideo(userId) : !userSettings.hidden;
+
+    const hasAudio = Boolean(canAudio && (aTrack || isSelf));
+    const hasVideo = Boolean(
+      canVideo &&
+        !userSettings.hidden &&
+        !userSettings.blocked &&
+        (isSelf || !clientSettings.disableVideo) &&
+        vTrack?.mediaStreamTrack &&
+        vTrack.mediaStreamTrack.readyState === "live"
+    );
+
+    const cards = document.querySelectorAll(`.camera-view[data-user="${userId}"]`);
+    cards.forEach((card) => {
+      card.classList.toggle("no-audio", !hasAudio);
+      card.classList.toggle("no-video", !hasVideo);
+
+      const notif = card.querySelector(".notification-bar");
+      if (notif) {
+        const vidIcon = notif.querySelector(".status-hidden");
+        if (!hasVideo && !vidIcon) {
+          const i = document.createElement("i");
+          i.className = "fa-solid fa-video-slash fa-fw status-hidden";
+          notif.prepend(i);
+        } else if (hasVideo && vidIcon) {
+          vidIcon.remove();
+        }
+        const micIcon = notif.querySelector(".status-muted");
+        if (!hasAudio && !micIcon) {
+          const i = document.createElement("i");
+          i.className = "fa-solid fa-microphone-slash fa-fw status-muted";
+          notif.appendChild(i);
+        } else if (hasAudio && micIcon) {
+          micIcon.remove();
+        }
+      }
+
+      const vid = card.querySelector("video.user-camera");
+      if (vid) {
+        if (hasVideo) {
+          this.avClient?.setUserVideo?.(userId, vid);
+          if (vid.hidden) {
+            vid.hidden = false;
+            vid.removeAttribute("hidden");
+          }
+        } else {
+          if (!vid.hidden) vid.hidden = true;
+          if (vid.srcObject) vid.srcObject = null;
+        }
+      }
+    });
+
+    if (isSelf) {
+      const controls = document.querySelector(`#camera-views .user-controls[data-user="${userId}"]`);
+      if (controls) {
+        const audioBtn = controls.querySelector('[data-action="toggleAudio"]');
+        if (audioBtn) {
+          audioBtn.classList.toggle("fa-microphone", canAudio);
+          audioBtn.classList.toggle("fa-microphone-slash", !canAudio);
+        }
+        const videoBtn = controls.querySelector('[data-action="toggleVideo"]');
+        if (videoBtn) {
+          videoBtn.classList.toggle("fa-camera-web", canVideo);
+          videoBtn.classList.toggle("fa-camera-web-slash", !canVideo);
+        }
+      }
+    }
+
+    window.dispatchEvent(new CustomEvent("tdm-livekit-user-media-changed", { detail: { userId } }));
+  }
+
   _syncRemoteActivityState(uid, hasLiveAudio, hasLiveVideo) {
     if (!uid || uid === game.user?.id) return;
     const activity = this.avClient?.settings?.activity;
@@ -461,18 +570,22 @@ export class TallerDeMeixLiveKitClient {
 
   async setMicrophoneEnabled(enabled, deviceId) {
     if (!this.liveKitRoom?.localParticipant) return;
+    const target = Boolean(enabled);
+    if (this.isAudioEnabled() === target && (!deviceId || deviceId === "default")) return;
     const opts = deviceId && deviceId !== "default" ? { deviceId } : undefined;
-    await this.liveKitRoom.localParticipant.setMicrophoneEnabled(Boolean(enabled), opts);
+    await this.liveKitRoom.localParticipant.setMicrophoneEnabled(target, opts);
   }
 
   async setCameraEnabled(enabled, deviceId) {
     if (!this.liveKitRoom?.localParticipant) return;
+    const target = Boolean(enabled);
+    if (this.isVideoEnabled() === target && (!deviceId || deviceId === "default")) return;
     const profile = this.getQualityProfile();
     const opts = {
       resolution: profile.resolution,
       ...(deviceId && deviceId !== "default" ? { deviceId } : {})
     };
-    await this.liveKitRoom.localParticipant.setCameraEnabled(Boolean(enabled), opts);
+    await this.liveKitRoom.localParticipant.setCameraEnabled(target, opts);
   }
 
   isAudioEnabled() {

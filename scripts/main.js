@@ -801,8 +801,22 @@ Hooks.once("init", () => {
   loadLangOverride(game.settings.get(MODULE_ID, "language"));
 });
 
+function preserveLiveVideoNode(oldVid, newVid) {
+  if (!oldVid || !newVid || newVid.hidden) return null;
+  if (!(oldVid.srcObject instanceof MediaStream)) return null;
+  const hasLive = oldVid.srcObject.getVideoTracks().some((tr) => tr.readyState === "live");
+  if (!hasLive) return null;
+  // Conservar el mismo nodo <video> en el DOM evita que Chromium reinicie el decodificador y parpadee el avatar
+  oldVid.muted = Boolean(newVid.muted);
+  oldVid.hidden = false;
+  oldVid.removeAttribute("hidden");
+  newVid.replaceWith(oldVid);
+  return oldVid;
+}
+
 function installAntiFlickerPatches() {
   // 1. Evitar que CameraViews._replaceHTML (Foundry v13/v14) mueva/re-inserte los <video> hermanos en renders parciales
+  //    y conservar el <video> vivo cuando Foundry re-renderiza la tarjeta de un único usuario.
   const CamViewsCls =
     foundry?.applications?.apps?.av?.CameraViews ??
     foundry?.applications?.ui?.CameraViews ??
@@ -816,21 +830,17 @@ function installAntiFlickerPatches() {
       if (!container) {
         return origReplaceHTML.apply(this, arguments);
       }
-      // Preservar el MediaStream vivo si Foundry re-renderiza la tarjeta de un único usuario (ej. al mutear audio)
+      if (window.TallerDeMeixLiveKitDebug) {
+        console.log(`${MODULE_ID} [debug] CameraViews._replaceHTML parts:`, Object.keys(result || {}), options?.parts);
+      }
+      const preserved = [];
       if (result && typeof result === "object") {
         for (const [partId, newEl] of Object.entries(result)) {
           if (partId === "cameras" || partId === "controls" || !(newEl instanceof HTMLElement)) continue;
           const oldVid = content?.querySelector?.(`.camera-view[data-user="${partId}"] video.user-camera`);
           const newVid = newEl.querySelector?.("video.user-camera");
-          if (
-            oldVid?.srcObject instanceof MediaStream &&
-            newVid &&
-            !newVid.hidden &&
-            oldVid.srcObject.getVideoTracks().some((tr) => tr.readyState === "live")
-          ) {
-            newVid.srcObject = oldVid.srcObject;
-            newVid.play?.().catch(() => {});
-          }
+          const kept = preserveLiveVideoNode(oldVid, newVid);
+          if (kept) preserved.push(kept);
         }
       }
       const origAppend = container.append;
@@ -843,11 +853,39 @@ function installAntiFlickerPatches() {
         return origReplaceHTML.apply(this, arguments);
       } finally {
         delete container.append;
+        for (const v of preserved) {
+          if (v.paused) v.play?.().catch(() => {});
+        }
       }
     };
   }
 
-  // 2. Evitar que AVSettings.handleUserActivity destruya y recree el <video> del jugador al recibir av.muted / av.hidden
+  // 2. Evitar parpadeos en CameraPopout (cámaras sacadas del dock con botón nativo de Foundry v13/v14)
+  const CamPopoutCls =
+    foundry?.applications?.apps?.av?.CameraPopout ??
+    globalThis.CameraPopout;
+  if (CamPopoutCls?.prototype?._replaceHTML && !CamPopoutCls.prototype._tdmAntiFlickerPatched) {
+    CamPopoutCls.prototype._tdmAntiFlickerPatched = true;
+    const origPopoutReplaceHTML = CamPopoutCls.prototype._replaceHTML;
+    CamPopoutCls.prototype._replaceHTML = function (result, content, options) {
+      const isLiveKit = Boolean(TallerDeMeixAVClient && game.webrtc?.client instanceof TallerDeMeixAVClient);
+      let kept = null;
+      if (isLiveKit && result?.camera && !options?.isFirstRender && this.element) {
+        if (window.TallerDeMeixLiveKitDebug) {
+          console.log(`${MODULE_ID} [debug] CameraPopout._replaceHTML user:`, this.user?.id);
+        }
+        const oldVid = this.element.querySelector("video.user-camera");
+        const newVid = result.camera.querySelector("video.user-camera");
+        kept = preserveLiveVideoNode(oldVid, newVid);
+      }
+      const out = origPopoutReplaceHTML.apply(this, arguments);
+      if (kept && kept.paused) kept.play?.().catch(() => {});
+      return out;
+    };
+  }
+
+  // 3. Evitar que AVSettings.handleUserActivity destruya y recree el <video> del jugador al recibir av.muted / av.hidden
+  //    (incluyendo cámaras sacadas del dock / CameraPopout)
   const AVSettingsCls = foundry?.av?.AVSettings ?? globalThis.AVSettings;
   if (AVSettingsCls?.prototype?.handleUserActivity && !AVSettingsCls.prototype._tdmAntiFlickerPatched) {
     AVSettingsCls.prototype._tdmAntiFlickerPatched = true;
@@ -867,7 +905,10 @@ function installAntiFlickerPatches() {
       if ("speaking" in (settings || {})) {
         ui.webrtc.setUserIsSpeaking?.(userId, settings.speaking);
       }
-      if ((hiddenChanged || mutedChanged) && document.querySelector(`#camera-views .camera-view[data-user="${userId}"]`)) {
+      if ((hiddenChanged || mutedChanged) && document.querySelector(`.camera-view[data-user="${userId}"]`)) {
+        if (window.TallerDeMeixLiveKitDebug) {
+          console.log(`${MODULE_ID} [debug] handleUserActivity direct DOM sync:`, userId, { hiddenChanged, mutedChanged });
+        }
         lkClient._syncUserCardDOM?.(userId);
       }
     };

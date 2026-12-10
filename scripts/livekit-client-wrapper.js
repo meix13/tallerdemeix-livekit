@@ -142,12 +142,14 @@ export class TallerDeMeixLiveKitClient {
       const connected = this.avClient?.getConnectedUsers?.() || Array.from(this.liveKitParticipants.keys());
       const expectedSet = new Set(connected);
       const renderedCards = Array.from(camViews.querySelectorAll(".camera-view[data-user]"));
-      const popouts = new Set(
-        Array.from(document.querySelectorAll('[id^="camera-views-"] .camera-view[data-user]')).map((el) => el.dataset.user)
-      );
-      const presentSet = new Set(renderedCards.map((el) => el.dataset.user).filter(Boolean));
+      const popoutCards = Array.from(document.querySelectorAll('.camera-view.popout[data-user], [id^="camera-view-"].camera-view[data-user], [id^="camera-views-"] .camera-view[data-user]'));
+      const popouts = new Set(popoutCards.map((el) => el.dataset.user).filter(Boolean));
+      const presentSet = new Set([
+        ...renderedCards.map((el) => el.dataset.user).filter(Boolean),
+        ...popouts
+      ]);
       for (const uid of expectedSet) {
-        if (!presentSet.has(uid) && !popouts.has(uid)) return false;
+        if (!presentSet.has(uid)) return false;
       }
       for (const uid of presentSet) {
         if (!expectedSet.has(uid)) return false;
@@ -159,6 +161,9 @@ export class TallerDeMeixLiveKitClient {
       syncParticipants();
       const uid = this._resolveUserId(participant);
       if (uid && isRosterSynced()) {
+        if (window.TallerDeMeixLiveKitDebug) {
+          console.log(`${MODULE_ID} [debug] syncParticipantInDOM (no full render):`, uid);
+        }
         this._syncUserCardDOM(uid);
         return true;
       }
@@ -168,6 +173,9 @@ export class TallerDeMeixLiveKitClient {
     const doRender = () => {
       try {
         syncParticipants();
+        if (window.TallerDeMeixLiveKitDebug) {
+          console.log(`${MODULE_ID} [debug] master.render() full`);
+        }
         this.avClient?.master?.render?.();
       } catch {
         // ignore
@@ -476,8 +484,7 @@ export class TallerDeMeixLiveKitClient {
     });
 
     if (isSelf) {
-      const controls = document.querySelector(`#camera-views .user-controls[data-user="${userId}"]`);
-      if (controls) {
+      document.querySelectorAll(`.user-controls[data-user="${userId}"]`).forEach((controls) => {
         const audioBtn = controls.querySelector('[data-action="toggleAudio"]');
         if (audioBtn) {
           audioBtn.classList.toggle("fa-microphone", canAudio);
@@ -488,7 +495,7 @@ export class TallerDeMeixLiveKitClient {
           videoBtn.classList.toggle("fa-camera-web", canVideo);
           videoBtn.classList.toggle("fa-camera-web-slash", !canVideo);
         }
-      }
+      });
     }
 
     window.dispatchEvent(new CustomEvent("tdm-livekit-user-media-changed", { detail: { userId } }));

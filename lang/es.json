@@ -65,5 +65,19 @@
   "TDM_LIVEKIT.Ssl.CopyBtn": "Copiar",
   "TDM_LIVEKIT.Ssl.CopiedBtn": "¡Copiado!",
   "TDM_LIVEKIT.Ssl.CloseBtn": "Cerrar",
-  "TDM_LIVEKIT.Notify.ConflictAvClientLivekit": "El Taller de Meix (LiveKit): tienes activo el módulo 'avclient-livekit' al mismo tiempo. Desactiva 'avclient-livekit' en Gestionar Módulos y recarga para evitar errores al abrir Configuración de Audio/Vídeo."
+  "TDM_LIVEKIT.Notify.ConflictAvClientLivekit": "El Taller de Meix (LiveKit): tienes activo el módulo 'avclient-livekit' al mismo tiempo. Desactiva 'avclient-livekit' en Gestionar Módulos y recarga para evitar errores al abrir Configuración de Audio/Vídeo.",
+  "TDM_LIVEKIT.Onboarding.BannerTitle": "LiveKit A/V aún no está configurado",
+  "TDM_LIVEKIT.Onboarding.BannerIntro": "LiveKit sustituye el WebRTC lento de Foundry para que cada jugador suba su cámara una sola vez, sin cortes ni problemas de router. Conéctalo en 1 clic con el servidor europeo de El Taller de Meix (Patreon) o usa tu propio servidor gratis.",
+  "TDM_LIVEKIT.Onboarding.OpenSettingsBtn": "Configurar ahora",
+  "TDM_LIVEKIT.Onboarding.DontShowAgain": "No volver a mostrar",
+  "TDM_LIVEKIT.Onboarding.WhyTitle": "¿Qué es LiveKit y por qué mejora tus partidas?",
+  "TDM_LIVEKIT.Onboarding.WhyIntro": "El audio/vídeo por defecto de Foundry (P2P) obliga a cada jugador a enviar su cámara por separado a todos los demás, lo que provoca tirones, cortes y cámaras en negro en mesas de 4+ personas. LiveKit lo soluciona:",
+  "TDM_LIVEKIT.Onboarding.Benefit1": "<strong>Mucho menos lag y CPU:</strong> cada jugador sube su cámara una sola vez al servidor.",
+  "TDM_LIVEKIT.Onboarding.Benefit2": "<strong>Sin problemas de router ni puertos:</strong> funciona detrás de cualquier NAT sin configurar TURN.",
+  "TDM_LIVEKIT.Onboarding.Benefit3": "<strong>Extra para tu mesa:</strong> Salas Privadas sin cortes, Modo Espectador (OBS), Compartir Pantalla HD y Audio en Vivo.",
+  "TDM_LIVEKIT.Onboarding.Option1Title": "Opción 1 (Fácil · 1 clic): Servidor dedicado en Europa (Patreon)",
+  "TDM_LIVEKIT.Onboarding.Option1Text": "Si no quieres montar nada ni sufrir latencia hacia EE. UU., apoya El Taller de Meix en Patreon, pega tu clave personal abajo y tus jugadores entrarán automáticamente.",
+  "TDM_LIVEKIT.Onboarding.GetKeyBtn": "Conseguir clave en tallerdemeix.com ↗",
+  "TDM_LIVEKIT.Onboarding.Option2Title": "Opción 2 (Gratis · Servidor propio):",
+  "TDM_LIVEKIT.Onboarding.Option2Text": "cambia «Modo de servidor LiveKit» a «Servidor propio / LiveKit Cloud» para usar tu propio servidor o una cuenta gratuita de LiveKit Cloud."
 }

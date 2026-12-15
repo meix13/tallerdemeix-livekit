@@ -931,7 +931,78 @@ Hooks.once("ready", async () => {
     window.__tdmNoSceneWarned = true;
     ui.notifications?.info(t("TDM_LIVEKIT.Notify.NoActiveScene"), { permanent: true });
   }
+
+  // Aviso de bienvenida no intrusivo si el GM todavía no ha configurado ningún servidor LiveKit
+  if (game.user?.isGM && !game.modules?.get("avclient-livekit")?.active) {
+    const mode = getServerMode();
+    const isConfigured = mode === "custom"
+      ? Boolean(getCustomServerUrl() && getCustomApiKey() && getCustomApiSecret())
+      : Boolean(getApiKey());
+    const dismissedKey = `tdm_lk_onboarding_dismissed_${game.world?.id || "world"}`;
+    let dismissed = false;
+    try { dismissed = localStorage.getItem(dismissedKey) === "1"; } catch {}
+    if (!isConfigured && !dismissed) {
+      setTimeout(() => showLiveKitSetupBanner(dismissedKey), 1800);
+    }
+  }
 });
+
+function showLiveKitSetupBanner(dismissedKey) {
+  if (document.getElementById("tdm-lk-setup-banner")) return;
+  const el = document.createElement("div");
+  el.id = "tdm-lk-setup-banner";
+  el.style.cssText = [
+    "position:fixed",
+    "top:16px",
+    "right:16px",
+    "z-index:10050",
+    "max-width:420px",
+    "width:calc(100vw - 32px)",
+    "padding:14px 16px",
+    "border-radius:10px",
+    "background:linear-gradient(180deg, rgba(26,20,35,0.97) 0%, rgba(15,12,21,0.98) 100%)",
+    "border:1px solid rgba(240,171,103,0.55)",
+    "border-left:4px solid #f0ab67",
+    "box-shadow:0 16px 40px rgba(0,0,0,0.68)",
+    "color:#efe6d8",
+    "font-family:var(--font-primary, sans-serif)",
+    "font-size:12.5px",
+    "line-height:1.45"
+  ].join(";");
+  el.innerHTML = `
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <img src="modules/tallerdemeix-livekit/assets/tdm-logo.svg" alt="El Taller de Meix" style="width:24px;height:24px;object-fit:contain;" />
+        <strong style="color:#f0ab67;font-size:13.5px;">${t("TDM_LIVEKIT.Onboarding.BannerTitle")}</strong>
+      </div>
+      <button type="button" data-close style="background:transparent;border:none;color:#a69b90;cursor:pointer;font-size:14px;padding:0 4px;">✕</button>
+    </div>
+    <p style="margin:0 0 8px 0;color:#e2d7c7;">${t("TDM_LIVEKIT.Onboarding.BannerIntro")}</p>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">
+      <button type="button" data-open-settings style="background:#9e2429;color:#fff8f0;border:1px solid rgba(240,171,103,0.6);border-radius:6px;padding:5px 10px;cursor:pointer;font-weight:700;font-size:12px;">
+        <i class="fa-solid fa-sliders"></i> ${t("TDM_LIVEKIT.Onboarding.OpenSettingsBtn")}
+      </button>
+      <a href="${PATREON_URL}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;background:rgba(217,138,71,0.18);color:#f0ab67;border:1px solid rgba(240,171,103,0.48);border-radius:6px;padding:5px 10px;text-decoration:none;font-weight:700;font-size:12px;">
+        ${t("TDM_LIVEKIT.ServerPanel.PatreonPromoBtn")}
+      </a>
+      <button type="button" data-dismiss style="margin-left:auto;background:transparent;color:#9b8f84;border:none;cursor:pointer;font-size:11.5px;text-decoration:underline;padding:4px;">
+        ${t("TDM_LIVEKIT.Onboarding.DontShowAgain")}
+      </button>
+    </div>
+  `;
+  el.querySelector("[data-close]")?.addEventListener("click", () => el.remove());
+  el.querySelector("[data-dismiss]")?.addEventListener("click", () => {
+    try { localStorage.setItem(dismissedKey, "1"); } catch {}
+    el.remove();
+  });
+  el.querySelector("[data-open-settings]")?.addEventListener("click", () => {
+    el.remove();
+    try {
+      game.settings?.sheet?.render(true);
+    } catch {}
+  });
+  document.body.appendChild(el);
+}
 
 Hooks.on("updateUser", (_user, changes) => {
   if (changes?.flags?.[MODULE_ID]?.spectatorMode !== undefined) {
@@ -1147,4 +1218,55 @@ Hooks.on("renderAVConfig", (_app, html) => {
   });
 
   serverTab.prepend(panel);
+});
+
+// Tarjeta explicativa en Ajustes de Módulo → LiveKit A/V (solo GM): qué es LiveKit y las 2 opciones (Patreon Europa / Gratis)
+Hooks.on("renderSettingsConfig", (_app, html) => {
+  if (!game.user?.isGM) return;
+  const root = html instanceof HTMLElement ? html : html?.[0];
+  if (!root || root.querySelector(".tdm-lk-settings-guide")) return;
+
+  const firstInput = root.querySelector(`[name^="${MODULE_ID}."]`);
+  const firstGroup = firstInput?.closest?.(".form-group");
+  if (!firstGroup?.parentElement) return;
+
+  const card = document.createElement("div");
+  card.className = "tdm-lk-settings-guide";
+  card.style.cssText = [
+    "margin:6px 0 12px",
+    "padding:12px 14px",
+    "border-radius:8px",
+    "border:1px solid rgba(217,138,71,0.42)",
+    "border-left:3px solid #f0ab67",
+    "background:linear-gradient(180deg, rgba(24,19,32,0.92) 0%, rgba(15,12,20,0.96) 100%)",
+    "color:#efe6d8",
+    "font-size:12.5px",
+    "line-height:1.45"
+  ].join(";");
+
+  card.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+      <img src="modules/tallerdemeix-livekit/assets/tdm-logo.svg" alt="El Taller de Meix" style="width:22px;height:22px;object-fit:contain;" />
+      <strong style="color:#f0ab67;font-size:13.5px;">${t("TDM_LIVEKIT.Onboarding.WhyTitle")}</strong>
+    </div>
+    <p style="margin:0 0 6px 0;color:#e2d7c7;">${t("TDM_LIVEKIT.Onboarding.WhyIntro")}</p>
+    <ul style="margin:0 0 10px 18px;padding:0;color:#d6cbbe;">
+      <li>${t("TDM_LIVEKIT.Onboarding.Benefit1")}</li>
+      <li>${t("TDM_LIVEKIT.Onboarding.Benefit2")}</li>
+      <li>${t("TDM_LIVEKIT.Onboarding.Benefit3")}</li>
+    </ul>
+    <div style="padding:9px 11px;border-radius:7px;background:rgba(158,36,41,0.16);border:1px solid rgba(184,44,50,0.48);margin-bottom:8px;">
+      <div style="font-weight:700;color:#ffd7a6;margin-bottom:3px;">${t("TDM_LIVEKIT.Onboarding.Option1Title")}</div>
+      <div style="color:#efe6d8;margin-bottom:7px;">${t("TDM_LIVEKIT.Onboarding.Option1Text")}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:7px;">
+        <a href="${PATREON_URL}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;background:#9e2429;color:#fff8f0;border:1px solid rgba(240,171,103,0.55);border-radius:6px;padding:4px 11px;text-decoration:none;font-weight:700;font-size:12px;">${t("TDM_LIVEKIT.ServerPanel.PatreonPromoBtn")}</a>
+        <a href="https://tallerdemeix.com" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;background:rgba(217,138,71,0.16);color:#f0ab67;border:1px solid rgba(217,138,71,0.45);border-radius:6px;padding:4px 11px;text-decoration:none;font-weight:600;font-size:12px;">${t("TDM_LIVEKIT.Onboarding.GetKeyBtn")}</a>
+      </div>
+    </div>
+    <div style="font-size:11.5px;color:#b9aea1;">
+      <strong style="color:#7dd3fc;">${t("TDM_LIVEKIT.Onboarding.Option2Title")}</strong> ${t("TDM_LIVEKIT.Onboarding.Option2Text")}
+    </div>
+  `;
+
+  firstGroup.insertAdjacentElement("beforebegin", card);
 });

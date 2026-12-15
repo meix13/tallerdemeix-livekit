@@ -65,5 +65,19 @@
   "TDM_LIVEKIT.Ssl.CopyBtn": "Copy",
   "TDM_LIVEKIT.Ssl.CopiedBtn": "Copied!",
   "TDM_LIVEKIT.Ssl.CloseBtn": "Close",
-  "TDM_LIVEKIT.Notify.ConflictAvClientLivekit": "El Taller de Meix (LiveKit): 'avclient-livekit' is also enabled in this world. Disable 'avclient-livekit' in Manage Modules and reload to prevent Audio/Video Configuration from breaking."
+  "TDM_LIVEKIT.Notify.ConflictAvClientLivekit": "El Taller de Meix (LiveKit): 'avclient-livekit' is also enabled in this world. Disable 'avclient-livekit' in Manage Modules and reload to prevent Audio/Video Configuration from breaking.",
+  "TDM_LIVEKIT.Onboarding.BannerTitle": "LiveKit A/V is not configured yet",
+  "TDM_LIVEKIT.Onboarding.BannerIntro": "LiveKit replaces Foundry's P2P WebRTC so each player uploads their camera only once—smoother video, no router/NAT headaches. Connect in 1 click with El Taller de Meix's European server (Patreon) or use your own server for free.",
+  "TDM_LIVEKIT.Onboarding.OpenSettingsBtn": "Configure now",
+  "TDM_LIVEKIT.Onboarding.DontShowAgain": "Don't show again",
+  "TDM_LIVEKIT.Onboarding.WhyTitle": "What is LiveKit & why does it improve your games?",
+  "TDM_LIVEKIT.Onboarding.WhyIntro": "Foundry's built-in P2P video forces every player to upload their webcam separately to every other player, causing lag, high CPU usage, and black cameras with 4+ players. LiveKit fixes this:",
+  "TDM_LIVEKIT.Onboarding.Benefit1": "<strong>Lower lag & CPU:</strong> each player uploads their camera only once to the server.",
+  "TDM_LIVEKIT.Onboarding.Benefit2": "<strong>No router/TURN headaches:</strong> works behind any NAT without port forwarding.",
+  "TDM_LIVEKIT.Onboarding.Benefit3": "<strong>Unlocks extra features:</strong> seamless Private Rooms, Spectator Mode (OBS), HD Screen Share & Live Audio.",
+  "TDM_LIVEKIT.Onboarding.Option1Title": "Option 1 (Easy · 1-Click): Dedicated European Server (Patreon)",
+  "TDM_LIVEKIT.Onboarding.Option1Text": "Skip self-hosting and US latency: support El Taller de Meix on Patreon, paste your personal key below, and your players join automatically.",
+  "TDM_LIVEKIT.Onboarding.GetKeyBtn": "Get key at tallerdemeix.com ↗",
+  "TDM_LIVEKIT.Onboarding.Option2Title": "Option 2 (Free · Self-Hosted):",
+  "TDM_LIVEKIT.Onboarding.Option2Text": "switch \"LiveKit Server Mode\" to \"Custom Server / LiveKit Cloud\" to connect to your own server or a free LiveKit Cloud account."
 }

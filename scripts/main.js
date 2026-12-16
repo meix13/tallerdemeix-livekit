@@ -756,11 +756,28 @@ Hooks.once("init", () => {
     config: true,
     type: String,
     choices: {
+      saver: "TDM_LIVEKIT.Settings.VideoQuality.Saver",
       low: "TDM_LIVEKIT.Settings.VideoQuality.Low",
       medium: "TDM_LIVEKIT.Settings.VideoQuality.Medium",
       high: "TDM_LIVEKIT.Settings.VideoQuality.High"
     },
     default: "medium"
+  });
+
+  game.settings.register(MODULE_ID, "adaptiveBandwidth", {
+    name: "TDM_LIVEKIT.Settings.AdaptiveBandwidth.Name",
+    hint: "TDM_LIVEKIT.Settings.AdaptiveBandwidth.Hint",
+    scope: "client",
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: () => {
+      try {
+        game.webrtc?.client?._liveKitClient?.syncRemoteVideoQualities?.();
+      } catch {
+        // ignore
+      }
+    }
   });
 
   game.settings.register(MODULE_ID, "spectatorMode", {

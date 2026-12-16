@@ -2,7 +2,8 @@ import {
   Room,
   RoomEvent,
   Track,
-  VideoPresets
+  VideoPresets,
+  VideoQuality
 } from "../vendor/livekit-client.esm.mjs";
 
 export const MODULE_ID = "tallerdemeix-livekit";
@@ -18,17 +19,25 @@ function isExternalManagedPublication(publication) {
 }
 
 const QUALITY_PROFILES = {
+  saver: {
+    resolution: { width: 320, height: 240, frameRate: 15 },
+    encoding: { maxBitrate: 180_000, maxFramerate: 15 },
+    simulcastLayers: [VideoPresets.h180]
+  },
   low: {
     resolution: VideoPresets.h360.resolution,
-    encoding: { maxBitrate: 350_000, maxFramerate: 20 }
+    encoding: { maxBitrate: 350_000, maxFramerate: 20 },
+    simulcastLayers: [VideoPresets.h180]
   },
   medium: {
     resolution: VideoPresets.h540.resolution,
-    encoding: { maxBitrate: 650_000, maxFramerate: 24 }
+    encoding: { maxBitrate: 650_000, maxFramerate: 24 },
+    simulcastLayers: [VideoPresets.h180, VideoPresets.h360]
   },
   high: {
     resolution: VideoPresets.h720.resolution,
-    encoding: { maxBitrate: 1_200_000, maxFramerate: 30 }
+    encoding: { maxBitrate: 1_200_000, maxFramerate: 30 },
+    simulcastLayers: [VideoPresets.h180, VideoPresets.h360]
   }
 };
 
@@ -47,6 +56,8 @@ export class TallerDeMeixLiveKitClient {
     this._audioElements = new Map(); // trackSid -> HTMLAudioElement
     this._audioEntries = new Map(); // trackSid -> { el, track, userId }
     this._activeSpeakerIds = new Set();
+    this._requestedVideoQuality = new Map(); // trackSid -> VideoQuality
+    this._qualityMonitorTimer = null;
     this._connected = false;
     this.connectedUrl = "";
     this.connectedRoomName = "";
@@ -106,6 +117,7 @@ export class TallerDeMeixLiveKitClient {
       publishDefaults: {
         simulcast: true,
         videoEncoding: profile.encoding,
+        videoSimulcastLayers: profile.simulcastLayers,
         dtx: true,
         red: true
       }
@@ -231,6 +243,8 @@ export class TallerDeMeixLiveKitClient {
       }
       if (track.kind === Track.Kind.Audio) {
         this._attachRemoteAudio(track, participant);
+      } else if (track.kind === Track.Kind.Video) {
+        setTimeout(() => this.syncRemoteVideoQualities(), 350);
       }
       if (!syncParticipantInDOM(participant)) {
         requestRender(false);
@@ -559,10 +573,82 @@ export class TallerDeMeixLiveKitClient {
       const uid = this._resolveUserId(p);
       if (uid) this.liveKitParticipants.set(uid, p);
     });
+    this._startQualityMonitor();
+  }
+
+  isAdaptiveBandwidthEnabled() {
+    try {
+      return game.settings.get(MODULE_ID, "adaptiveBandwidth") !== false;
+    } catch {
+      return true;
+    }
+  }
+
+  _computeDesiredQualityForUser(userId) {
+    if (!this.isAdaptiveBandwidthEnabled()) return VideoQuality.HIGH;
+    if (document.body?.classList?.contains("tdm-ext-cams-hidden")) return VideoQuality.HIGH;
+    try {
+      const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(String(userId)) : String(userId);
+      const viewEl = document.querySelector(`#camera-views .camera-view[data-user="${escaped}"]`);
+      if (viewEl) {
+        const rect = viewEl.getBoundingClientRect();
+        if (rect.width >= 420) return VideoQuality.HIGH;
+        if (rect.width >= 260) return VideoQuality.MEDIUM;
+        return VideoQuality.LOW;
+      }
+    } catch {
+      // ignore selector errors
+    }
+    return VideoQuality.LOW;
+  }
+
+  syncRemoteVideoQualities() {
+    if (!this._connected || !this.liveKitRoom) return;
+    const activeSids = new Set();
+    this.liveKitRoom.remoteParticipants.forEach((participant) => {
+      const uid = this._resolveUserId(participant);
+      const desired = this._computeDesiredQualityForUser(uid);
+      participant.trackPublications.forEach((pub) => {
+        if (isExternalManagedPublication(pub)) return;
+        if (pub.kind !== Track.Kind.Video) return;
+        if (typeof pub.setVideoQuality !== "function") return;
+        const sid = pub.trackSid;
+        if (!sid) return;
+        activeSids.add(sid);
+        if (this._requestedVideoQuality.get(sid) !== desired) {
+          this._requestedVideoQuality.set(sid, desired);
+          try {
+            pub.setVideoQuality(desired);
+          } catch {
+            // ignore transient signaling errors
+          }
+        }
+      });
+    });
+    for (const sid of this._requestedVideoQuality.keys()) {
+      if (!activeSids.has(sid)) this._requestedVideoQuality.delete(sid);
+    }
+  }
+
+  _startQualityMonitor() {
+    this._stopQualityMonitor();
+    this.syncRemoteVideoQualities();
+    this._qualityMonitorTimer = setInterval(() => {
+      this.syncRemoteVideoQualities();
+    }, 2500);
+  }
+
+  _stopQualityMonitor() {
+    if (this._qualityMonitorTimer) {
+      clearInterval(this._qualityMonitorTimer);
+      this._qualityMonitorTimer = null;
+    }
+    this._requestedVideoQuality.clear();
   }
 
   async disconnect() {
     this._connected = false;
+    this._stopQualityMonitor();
     this._clearAudioElements();
     if (this.liveKitRoom) {
       try {

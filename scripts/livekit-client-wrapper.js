@@ -337,27 +337,60 @@ export class TallerDeMeixLiveKitClient {
     }
   }
 
-  applyUserAudioVolume(userId) {
+  applyUserAudioVolume(userId, overrideVolume = undefined) {
     if (!userId) return;
     const clientCfg = this.avClient?.settings?.client || {};
-    const uCfg = clientCfg.users?.[userId] || {};
-    const rawVol = uCfg.volume;
-    const vol = Number.isFinite(Number(rawVol)) ? Math.min(1, Math.max(0, Number(rawVol))) : 1;
-    const isMuted = Boolean(clientCfg.muteAll) || Boolean(uCfg.muted) || vol <= 0;
+    const rawUserCfg = clientCfg.users?.[userId] || {};
+    const resolvedUserCfg = this.avClient?.settings?.getUser?.(userId) || {};
+    const rawVol =
+      overrideVolume !== undefined
+        ? overrideVolume
+        : (rawUserCfg.volume !== undefined && rawUserCfg.volume !== null && rawUserCfg.volume !== ""
+            ? rawUserCfg.volume
+            : resolvedUserCfg.volume);
+    const hasValidVol =
+      rawVol !== undefined &&
+      rawVol !== null &&
+      rawVol !== "" &&
+      Number.isFinite(Number(rawVol));
+    const vol = hasValidVol ? Math.min(1, Math.max(0, Number(rawVol))) : 1;
+    const isMuted =
+      Boolean(clientCfg.muteAll) ||
+      Boolean(rawUserCfg.muted ?? resolvedUserCfg.muted) ||
+      vol <= 0;
     const effective = isMuted ? 0 : vol;
 
     for (const entry of this._audioEntries.values()) {
       if (entry.userId !== userId) continue;
+      // Respetar aislamiento de salas privadas gestionado por tallerdemeix-camaras
+      if (entry.track?._doPrivIsolated) {
+        if (entry.track && typeof entry.track.setVolume === "function") {
+          try {
+            entry.track.setVolume(0);
+          } catch {
+            // ignore
+          }
+        }
+        if (entry.el) {
+          entry.el.muted = true;
+          entry.el.volume = 0;
+        }
+        continue;
+      }
+      let handledByTrack = false;
       if (entry.track && typeof entry.track.setVolume === "function") {
         try {
           entry.track.setVolume(effective);
+          handledByTrack = true;
         } catch {
           // ignore
         }
       }
       if (entry.el) {
         entry.el.muted = isMuted;
-        entry.el.volume = effective;
+        if (!handledByTrack || !entry.track?.audioContext) {
+          entry.el.volume = effective;
+        }
       }
     }
   }

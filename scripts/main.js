@@ -558,6 +558,13 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
     }
   }
 
+  setUserVolume(userId, volume) {
+    if (!userId) return;
+    const vol = Number(volume);
+    if (!Number.isFinite(vol)) return;
+    this._liveKitClient?.applyUserAudioVolume?.(userId, Math.min(1, Math.max(0, vol)));
+  }
+
   async onSettingsChanged(changed) {
     try {
       super.onSettingsChanged?.(changed);
@@ -606,12 +613,12 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
     }
 
     // Cambio de volumen o mute individual (o muteAll global) de jugadores en la barra de cámaras
-    if (keys.has("client.muteAll")) {
+    if (keys.has("client.muteAll") || keys.has("muteAll")) {
       this._liveKitClient?.applyAllUserAudioVolumes?.();
     } else {
       const touchedUsers = new Set();
       for (const k of keys) {
-        const m = k.match(/^client\.users\.([^.]+)\.(volume|muted)$/);
+        const m = k.match(/^(?:client\.)?users\.([^.]+)\.(volume|muted)$/);
         if (m && m[1]) touchedUsers.add(m[1]);
       }
       for (const targetUid of touchedUsers) {
@@ -932,8 +939,38 @@ function installAntiFlickerPatches() {
   }
 }
 
+function installNativeVolumeSliderBridge() {
+  if (window.__tdmLivekitVolumeBridgeInstalled) return;
+  window.__tdmLivekitVolumeBridgeInstalled = true;
+
+  const onSliderEvent = (ev) => {
+    const client = game.webrtc?.client;
+    if (!TallerDeMeixAVClient || !(client instanceof TallerDeMeixAVClient)) return;
+    const target = ev.target;
+    if (!(target instanceof HTMLElement)) return;
+    const isVolumeControl =
+      target.matches?.(
+        'input[type="range"].user-volume, input[type="range"].volume, input[type="range"].volume-slider, input[type="range"][name="volume"], .volume-bar input[type="range"], .webrtc-volume-slider input[type="range"], range-picker.user-volume, range-picker[name="volume"], range-picker.webrtc-volume-slider'
+      ) || Boolean(target.closest?.(".volume-bar, .webrtc-volume-slider"));
+    if (!isVolumeControl) return;
+
+    const card = target.closest?.(".camera-view[data-user]");
+    const userId = card?.dataset?.user;
+    if (!userId || userId === game.user?.id) return;
+
+    const rawVal = target.value ?? target.querySelector?.('input[type="range"]')?.value;
+    const vol = Number(rawVal);
+    if (!Number.isFinite(vol)) return;
+    client.setUserVolume(userId, vol);
+  };
+
+  document.addEventListener("input", onSliderEvent, true);
+  document.addEventListener("change", onSliderEvent, true);
+}
+
 Hooks.once("ready", async () => {
   installAntiFlickerPatches();
+  installNativeVolumeSliderBridge();
   await syncLocalSpectatorState(isLocalSpectatorMode());
   if (_pendingJoinCode && game.user?.isGM) {
     await setStoredJoinCode(_pendingJoinCode);

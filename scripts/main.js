@@ -263,23 +263,30 @@ async function requestGMSession() {
 }
 
 async function requestPlayerJoin(joinCode) {
-  if (!joinCode) return null;
+  if (!joinCode) return { ok: false, status: 0, error: "" };
   const url = `${getPortalUrl()}/api/livekit/join`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      joinCode,
-      userId: game.user?.id,
-      userName: game.user?.name || "Jugador"
-    })
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.ok) {
-    console.warn(`${MODULE_ID} | Join fallido:`, data.error || res.status);
-    return null;
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        joinCode,
+        userId: game.user?.id,
+        userName: game.user?.name || "Jugador"
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      const error = data.error || `HTTP ${res.status}`;
+      console.warn(`${MODULE_ID} | Join fallido (${res.status}):`, error);
+      return { ok: false, status: res.status, error };
+    }
+    return { ok: true, data };
+  } catch (err) {
+    const error = err?.message || String(err);
+    console.warn(`${MODULE_ID} | Join fallido (red):`, error);
+    return { ok: false, status: 0, error };
   }
-  return data;
 }
 
 export let TallerDeMeixAVClient = null;
@@ -291,6 +298,11 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
     this._liveKitClient = new TallerDeMeixLiveKitClient(this);
     this._socketBound = false;
     this._connecting = false;
+    this._lastFailedJoinCode = null;
+    this._lastFailedJoinAt = 0;
+    this._lastWaitingNotifyAt = 0;
+    this._lastJoinErrorNotifyAt = 0;
+    this._lastGMRefreshAt = 0;
     Hooks.callAll("liveKitClientAvailable", this._liveKitClient);
   }
 
@@ -308,13 +320,17 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
       if (!payload || typeof payload !== "object") return;
       if (payload.action === "requestJoinCode" && game.user?.isGM && getServerMode() === "managed") {
         const existing = getStoredJoinCode();
-        if (existing) {
+        if (existing && payload.expiredCode !== existing) {
           game.socket.emit(SOCKET_NAME, { action: "joinCodeReady", joinCode: existing });
-        } else if (getApiKey()) {
+        } else if (getApiKey() && Date.now() - this._lastGMRefreshAt > 10000) {
+          this._lastGMRefreshAt = Date.now();
           await requestGMSession();
         }
       } else if (payload.action === "joinCodeReady" && !game.user?.isGM && payload.joinCode && getServerMode() === "managed") {
-        if (!this._liveKitClient._connected && !this._connecting) {
+        const sameFailedRecently =
+          payload.joinCode === this._lastFailedJoinCode &&
+          Date.now() - this._lastFailedJoinAt < 15000;
+        if (!this._liveKitClient._connected && !this._connecting && !sameFailedRecently) {
           this.connect(payload.joinCode);
         }
       } else if (payload.action === "requestCustomToken" && game.user?.isGM && getServerMode() === "custom" && payload.userId) {
@@ -385,12 +401,35 @@ function createTallerDeMeixAVClientClass(BaseAVClient) {
           sessionData = await requestGMSession();
         } else {
           const code = overrideJoinCode || getStoredJoinCode();
+          let joinRes = null;
           if (code) {
-            sessionData = await requestPlayerJoin(code);
+            joinRes = await requestPlayerJoin(code);
+            if (joinRes?.ok) {
+              sessionData = joinRes.data;
+              this._lastFailedJoinCode = null;
+              this._lastFailedJoinAt = 0;
+            } else {
+              this._lastFailedJoinCode = code;
+              this._lastFailedJoinAt = Date.now();
+            }
           }
           if (!sessionData) {
-            ui.notifications?.info(t("TDM_LIVEKIT.Notify.WaitingGM"));
-            game.socket?.emit(SOCKET_NAME, { action: "requestJoinCode" });
+            const now = Date.now();
+            const isMissingOrExpired = !code || joinRes?.status === 404;
+            if (isMissingOrExpired) {
+              if (now - this._lastWaitingNotifyAt > 30000) {
+                this._lastWaitingNotifyAt = now;
+                ui.notifications?.info(t("TDM_LIVEKIT.Notify.WaitingGM"));
+              }
+              game.socket?.emit(SOCKET_NAME, {
+                action: "requestJoinCode",
+                expiredCode: joinRes?.status === 404 ? code : null
+              });
+            } else if (now - this._lastJoinErrorNotifyAt > 30000) {
+              this._lastJoinErrorNotifyAt = now;
+              const detail = joinRes?.error ? ` (${joinRes.error})` : "";
+              ui.notifications?.error(`${t("TDM_LIVEKIT.Notify.SessionError")}${detail}`);
+            }
             return false;
           }
         }
